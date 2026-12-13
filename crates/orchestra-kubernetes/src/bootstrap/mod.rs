@@ -42,22 +42,12 @@ impl<R: RuntimeProvider> ClusterBootstrapper<R> {
             )));
         }
 
-        // 2. Execute kubeadm init (skip kube-proxy addon when Orchestra or CNI handles service proxy)
+        // 2. Execute kubeadm init (always skip kube-proxy addon; kubeProxyReplacement=true / kubeProxyMode=none)
         info!(container_id, "Executing kubeadm init");
-        let skip_proxy_flag = if matches!(
-            spec.service_proxy_mode,
-            orchestra_core::network::ServiceProxyMode::KubeProxy
-        ) {
-            ""
-        } else {
-            " --skip-phases=addon/kube-proxy"
-        };
-        let init_cmd = format!(
-            "kubeadm init --config=/tmp/kubeadm-config.yaml --ignore-preflight-errors=all{skip_proxy_flag} --v=5"
-        );
+        let init_cmd = "kubeadm init --config=/tmp/kubeadm-config.yaml --ignore-preflight-errors=all --skip-phases=addon/kube-proxy --v=5";
         let (exit_code, output) = self
             .runtime
-            .exec_in_node(container_id, &["sh", "-c", &init_cmd])
+            .exec_in_node(container_id, &["sh", "-c", init_cmd])
             .await
             .map_err(|e| KubernetesError::KubeadmInitFailed(e.to_string()))?;
 
@@ -161,7 +151,7 @@ impl<R: RuntimeProvider> ClusterBootstrapper<R> {
         Ok(())
     }
 
-    /// Installs Cilium with kubeProxyReplacement=true when CNI proxy mode is selected.
+    /// Installs Cilium with kubeProxyReplacement=true.
     pub async fn install_cilium(
         &self,
         cp_container_id: &str,

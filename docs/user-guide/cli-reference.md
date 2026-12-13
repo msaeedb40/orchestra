@@ -33,8 +33,8 @@ Manages the full Kubernetes cluster lifecycle.
 | `--kubernetes-version <VER>` | latest stable | e.g. `v1.37.1` |
 | `--control-plane <COUNT>` | `1` | Number of control-plane nodes |
 | `--workers <COUNT>` | `2` | Number of worker nodes |
-| `--cni <CNI>` | `orchestranet` | CNI plugin: `orchestranet`, `calico`, `cilium`, `none` |
-| `--proxy-mode <MODE>` | `orchestra` | Service proxy: `orchestra`, `cni`, `kube-proxy` |
+| `--cni <CNI>` | `cilium` | CNI plugin: `cilium`, `calico` |
+| `--proxy-mode <MODE>` | `none` | Service proxy: `none`, `cni`, `orchestra` |
 | `--pod-cidr <CIDR>` | `10.244.0.0/16` | Pod IP allocation range |
 | `--service-cidr <CIDR>` | `10.96.0.0/12` | Service VIP range |
 | `--api-port <PORT>` | `6443` | Host port for the Kubernetes API server |

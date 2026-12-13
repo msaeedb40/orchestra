@@ -16,17 +16,17 @@
 
 ---
 
-**Orchestra** is a production-grade Kubernetes cluster orchestrator written in 100% safe, idiomatic Rust. It provisions and manages multi-node Kubernetes clusters inside Docker containers, accelerated by an in-kernel eBPF dataplane that replaces traditional `kube-proxy` with low-latency XDP/TC service load balancing.
+**Orchestra** is a production-grade Kubernetes cluster orchestrator written in 100% safe, idiomatic Rust. It provisions and manages multi-node Kubernetes clusters inside Docker containers without `kube-proxy`, using **Cilium** (`kubeProxyReplacement=true`, `kubeProxyMode=none`) or **Calico** with Orchestra's in-kernel eBPF XDP/TC service dataplane.
 
 ---
 
 ## Key Features
 
 - **Rust-First Architecture**: Zero garbage collection, predictable memory safety, and high-concurrency async I/O via Tokio and Tonic.
-- **OrchestraNet — Native CNI**: Orchestra's own lightweight host-routing CNI. Zero tunneling overhead, minimal footprint, and full eBPF dataplane integration out of the box.
-- **In-Kernel eBPF Service Dataplane**: Replaces `kube-proxy` with XDP and TC `clsact` hooks — 5-tuple connection-tracking and DNAT before the standard network stack.
-- **Multi-Version Kubernetes Engine**: OCI node images with containerd, runc, systemd, and kubeadm across **v1.34 – v1.37**.
-- **CNI Flexibility**: Conflict-free coexistence with **OrchestraNet** (default), **Flannel**, **Calico**, and **Cilium**.
+- **Cilium eBPF CNI (Default)**: Provisions clusters with `--skip-phases=addon/kube-proxy` and `kubeProxyReplacement=true` for native eBPF routing and socket-level service load balancing.
+- **In-Kernel eBPF Service Dataplane**: XDP and TC `clsact` hooks with 5-tuple connection-tracking and DNAT (compatible with Calico).
+- **Multi-Version Kubernetes Engine**: OCI node images with `containerd v2.4.3`, `runc`, `systemd`, and `kubeadm` across **v1.34 – v1.37**.
+- **CNI Flexibility**: Supports **Cilium** (default, `kubeProxyReplacement=true`) and **Calico** (`none`, `cni`, or `orchestra` eBPF proxy mode).
 - **Dynamic Subnet Allocation**: Automatically selects the first available `/16` block in `172.16–172.31` — no manual subnet configuration needed.
 - **Hardened Container Security**: Seccomp-BPF profiles, cgroups v2 validation, namespace auditing, and gRPC RBAC.
 - **Observability Built-In**: Prometheus metrics, OpenTelemetry tracing, real-time event streaming, and JSON diagnostics.
@@ -58,7 +58,7 @@
                                        ▼
                            ┌───────────────────────┐
                            │   orchestra-network   │
-                           │ (OrchestraNet + IPAM) │
+                           │ (Cilium/Calico + IPAM)│
                            └───────────────────────┘
                                        │
                                        ▼
@@ -109,13 +109,13 @@ orchestra system ping
 ## Provision a Kubernetes Cluster
 
 ```bash
-# Create a cluster with OrchestraNet CNI + eBPF service proxy
+# Create a cluster with Cilium CNI (kubeProxyReplacement=true, proxy-mode=none)
 orchestra cluster create my-cluster \
   --kubernetes-version v1.37.1 \
   --control-plane 1 \
   --workers 2 \
-  --cni orchestranet \
-  --proxy-mode orchestra
+  --cni cilium \
+  --proxy-mode none
 
 # Watch status
 orchestra cluster get my-cluster
@@ -146,11 +146,11 @@ spec:
     workers:
       count: 3
   network:
-    cni: orchestranet       # Orchestra's native CNI (default)
+    cni: cilium             # Cilium CNI with kubeProxyReplacement=true (default)
     podCidr: 10.244.0.0/16
     serviceCidr: 10.96.0.0/12
   proxy:
-    mode: orchestra         # In-kernel XDP/TC eBPF service proxy
+    mode: none              # kube-proxy skipped (--skip-phases=addon/kube-proxy)
   ebpf:
     enabled: true
 ```
@@ -167,11 +167,8 @@ See [Configuration Schema Reference](docs/configuration/schema.md) for all field
 
 | CNI | Mode | Best For |
 |-----|------|----------|
-| `orchestranet` *(default)* | Host routing | Dev & production — zero overhead, full eBPF integration |
-| `flannel` | VXLAN overlay | Multi-host overlay networking |
-| `calico` | BGP routing | Enterprise network policy |
-| `cilium` | eBPF native | Native eBPF routing (use `--proxy-mode cni`) |
-| `none` | BYO | Custom CNI deployments |
+| `cilium` *(default)* | eBPF native | High-throughput native eBPF routing (`kubeProxyReplacement=true`, `--proxy-mode none` or `cni`) |
+| `calico` | BGP routing | Enterprise network policy (`--proxy-mode none`, `cni`, or `orchestra`) |
 
 ---
 
@@ -250,7 +247,7 @@ cargo bench -p orchestra-benchmarks -- --test
 |-------|-------------|
 | [Quickstart Guide](docs/user-guide/quickstart.md) | Build, install, create first cluster |
 | [CLI Reference](docs/user-guide/cli-reference.md) | All commands, flags, and exit codes |
-| [CNI Integration](docs/user-guide/cni-integration.md) | OrchestraNet, Flannel, Calico, Cilium |
+| [CNI Integration](docs/user-guide/cni-integration.md) | Cilium (`kubeProxyReplacement=true`) & Calico |
 | [Configuration Schema](docs/configuration/schema.md) | Full YAML/TOML field reference |
 | [Helm Deployment](docs/user-guide/helm-deployment.md) | Deploy into an existing K8s cluster |
 | [Developer Setup](docs/development/setup.md) | Build from source, testing, IDE setup |

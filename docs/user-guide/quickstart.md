@@ -73,17 +73,17 @@ orchestra cluster create my-cluster \
   --kubernetes-version v1.37.1 \
   --control-plane 1 \
   --workers 2 \
-  --cni orchestranet \
-  --proxy-mode orchestra
+  --cni cilium \
+  --proxy-mode none
 ```
 
-Or with **Cilium CNI** and kube-proxy replacement:
+Or with **Calico CNI** and Orchestra eBPF service dataplane:
 
 ```bash
 orchestra cluster create my-cluster \
   --kubernetes-version v1.37.1 \
-  --cni cilium \
-  --proxy-mode cni \
+  --cni calico \
+  --proxy-mode orchestra \
   --workers 2
 ```
 
@@ -115,7 +115,7 @@ orchestra node list my-cluster
 # my-cluster-wkr-0   Worker         Ready   172.16.0.3
 # my-cluster-wkr-1   Worker         Ready   172.16.0.4
 
-# Check OrchestraNet CNI + eBPF status
+# Check CNI + eBPF status
 orchestra network status my-cluster
 orchestra ebpf status
 
@@ -142,15 +142,12 @@ kubectl get nodes
 
 ## 5b. Installing Cilium (when using `--cni cilium`)
 
-If you created the cluster with `--cni cilium --proxy-mode cni`, install Cilium after the control plane is up:
+If you created the cluster with `--cni cilium --proxy-mode none` (or `cni`), `kube-proxy` is already skipped via `--skip-phases=addon/kube-proxy`. Install Cilium with `kubeProxyReplacement=true` after the control plane is up:
 
 ```bash
 export KUBECONFIG=~/.kube/orchestra-my-cluster.conf
 
-# Remove kube-proxy (Cilium replaces it)
-kubectl -n kube-system delete daemonset kube-proxy
-
-# Install Cilium v1.20.5 with full kube-proxy replacement
+# Install Cilium v1.20.5 with full kubeProxyReplacement=true
 cilium install --version 1.20.5 \
   --set kubeProxyReplacement=true \
   --set k8sServiceHost=<CONTROL_PLANE_IP> \
@@ -200,11 +197,11 @@ spec:
     workers:
       count: 2
   network:
-    cni: orchestranet
+    cni: cilium
     podCidr: 10.244.0.0/16
     serviceCidr: 10.96.0.0/12
   proxy:
-    mode: orchestra
+    mode: none
   ebpf:
     enabled: true
 ```
@@ -237,7 +234,7 @@ Build a specific version:
 ## Next Steps
 
 - [CLI Reference](cli-reference.md) — all commands and flags
-- [CNI Integration](cni-integration.md) — OrchestraNet, Calico, Cilium
+- [CNI Integration](cni-integration.md) — Cilium & Calico
 - [Configuration Schema](../configuration/schema.md) — full YAML field reference
 - [Developer Setup](../development/setup.md) — building from source, testing, IDE setup
 - [eBPF Dataplane](../architecture/ebpf-dataplane.md) — how the in-kernel service proxy works

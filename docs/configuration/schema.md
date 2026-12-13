@@ -28,11 +28,11 @@ spec:
   network:
     mode: bridge
     bridgeName: orch-br0
-    cni: orchestranet
+    cni: cilium
     podCidr: 10.244.0.0/16
     serviceCidr: 10.96.0.0/12
   proxy:
-    mode: orchestra
+    mode: none
   ebpf:
     enabled: true
     bpfFsPath: /sys/fs/bpf
@@ -63,12 +63,12 @@ image = "orchestra-node:1.37.1"
 
 [spec.network]
 mode = "bridge"
-cni = "orchestranet"
+cni = "cilium"
 pod_cidr = "10.244.0.0/16"
 service_cidr = "10.96.0.0/12"
 
 [spec.proxy]
-mode = "orchestra"
+mode = "none"
 
 [spec.ebpf]
 enabled = true
@@ -113,7 +113,7 @@ enabled = true
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `mode` | String | `bridge` | Network topology: `bridge`, `host`, `overlay` |
-| `cni` | String | `orchestranet` | CNI plugin: `orchestranet`, `calico`, `cilium`, `none` |
+| `cni` | String | `cilium` | CNI plugin: `cilium`, `calico` |
 | `podCidr` | String | `10.244.0.0/16` | IPv4 CIDR for Pod IP allocation |
 | `serviceCidr` | String | `10.96.0.0/12` | IPv4 CIDR for Service VIPs |
 | `bridgeName` | String | auto | Linux bridge interface name |
@@ -124,7 +124,7 @@ enabled = true
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `mode` | String | `orchestra` | Service load-balancer: `orchestra` (eBPF), `cni`, `kube-proxy` |
+| `mode` | String | `none` | Service load-balancer: `none`, `cni`, `orchestra` (eBPF) |
 
 > **Cilium restriction:** `proxy.mode = orchestra` is incompatible with `cni = cilium`. Orchestra's validator rejects this combination.
 
@@ -157,8 +157,8 @@ enabled = true
 
 The daemon validates all manifests before provisioning. Key rules:
 
-1. **`proxy.mode = cni`** requires `cni` to be `calico` or `cilium` (not `orchestranet` or `none`). The daemon server now properly parses `cni_plugin` and `service_proxy_mode` from the gRPC `CreateClusterRequest` via `FromStr` implementations — in earlier versions these fields were silently ignored and defaulted to OrchestraNet.
-2. **`proxy.mode = orchestra`** is blocked when `cni = cilium`.
+1. **`cni`** only allows `cilium` or `calico` (`kube-proxy` is always skipped via `--skip-phases=addon/kube-proxy`).
+2. **`proxy.mode = orchestra`** is blocked when `cni = cilium` (use `none` or `cni` with `kubeProxyReplacement=true`).
 3. **`controlPlane.count`** must be `1` or `3` (single or HA quorum).
 4. **`kubernetesVersion`** must match a supported node image: `v1.34.x`, `v1.35.x`, `v1.36.x`, or `v1.37.x`.
 5. **`name`** must be a valid RFC 1123 DNS label (lowercase, alphanumeric, hyphens).
@@ -171,7 +171,7 @@ Use `--profile` with `cluster create` for quick starts:
 
 | Profile | Control Plane | Workers | CNI | Proxy |
 |---------|:---:|:---:|-----|-------|
-| `dev` | 1 | 1 | `orchestranet` | `orchestra` |
+| `dev` | 1 | 1 | `cilium` | `none` |
 | `standard` | 1 | 3 | `cilium` | `cni` |
 | `ha` | 3 | 5 | `calico` | `orchestra` |
 

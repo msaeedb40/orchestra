@@ -98,12 +98,12 @@ pub enum ClusterCommands {
         #[arg(long, default_value = "orchestra-node:1.37.1")]
         node_image: String,
 
-        /// CNI plugin (orchestranet, calico, cilium, none)
-        #[arg(long, visible_alias = "network-plugin", default_value = "orchestranet")]
+        /// CNI plugin (cilium, calico)
+        #[arg(long, visible_alias = "network-plugin", default_value = "cilium")]
         cni: String,
 
-        /// Service dataplane proxy mode (orchestra, cni, kube-proxy)
-        #[arg(long, visible_alias = "service-proxy", default_value = "orchestra")]
+        /// Service dataplane proxy mode (none, cni, orchestra)
+        #[arg(long, visible_alias = "service-proxy", default_value = "none")]
         proxy_mode: String,
 
         /// Pod network CIDR (e.g. 10.244.0.0/16 or 10.10.0.0/16)
@@ -269,7 +269,7 @@ pub enum NetworkCommands {
         /// Cluster name
         cluster: String,
 
-        /// Service dataplane proxy mode (orchestra, cni, kube-proxy)
+        /// Service dataplane proxy mode (none, cni, orchestra)
         #[arg(long)]
         service_proxy: String,
     },

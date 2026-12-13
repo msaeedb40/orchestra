@@ -2,19 +2,18 @@
 
 Orchestra supports multiple Container Network Interface (CNI) plugins and coordinates them with its native eBPF service dataplane. The CNI handles **pod networking**; the service proxy mode controls **Service ClusterIP load balancing** — these are independent choices.
 
-## OrchestraNet (Default)
+## Cilium (Default)
 
-`orchestranet` is Orchestra's own native CNI — a lightweight host-routing CNI designed for Docker-container-based Kubernetes nodes. It is the default for all new clusters and the recommended choice when using Orchestra's eBPF service proxy.
+`cilium` is the default eBPF-native CNI for all new Orchestra clusters, deployed with `kubeProxyReplacement=true` and `kubeProxyMode=none` (`--skip-phases=addon/kube-proxy`).
 
 **Characteristics:**
-- Point-to-point host routing — no tunneling overhead
-- Minimal resource footprint; fast cluster startup
-- Fully compatible with Orchestra's XDP/TC eBPF dataplane
-- ConfigMap-based configuration (`orchestranet-config` in `kube-system`)
+- In-kernel eBPF pod routing and socket-level service load balancing (`kubeProxyReplacement=true`)
+- No `kube-proxy` DaemonSet deployed
+- Full Kubernetes `NetworkPolicy` and `CiliumNetworkPolicy` enforcement
 
 **Example:**
 ```bash
-orchestra cluster create dev --cni orchestranet --proxy-mode orchestra
+orchestra cluster create dev --cni cilium --proxy-mode none
 ```
 
 ---
@@ -23,37 +22,29 @@ orchestra cluster create dev --cni orchestranet --proxy-mode orchestra
 
 | CNI Plugin | Network Topology | Compatible Proxy Modes | Best For |
 | :--- | :--- | :--- | :--- |
-| **`orchestranet`** | Host routing (native) | `orchestra` ✅ `kube-proxy` ✅ | Default — fast dev & production |
-| **`calico`** | BGP / Pure IP Routing | `orchestra` ✅ `kube-proxy` ✅ | Enterprise network policy enforcement |
-| **`cilium`** | eBPF Native Routing | `cni` ✅ *(see note)* | High-throughput native eBPF routing |
-| **`none`** | BYO CNI | Any | Custom CNI deployments |
+| **`cilium`** | eBPF Native Routing | `none` ✅ `cni` ✅ *(see note)* | Default — high-throughput native eBPF routing (`kubeProxyReplacement=true`) |
+| **`calico`** | BGP / Pure IP Routing | `none` ✅ `cni` ✅ `orchestra` ✅ | Enterprise network policy enforcement |
 
-> **Cilium note:** Cilium implements its own kube-proxy replacement via in-kernel socket-level load balancing. Running Orchestra's eBPF proxy alongside Cilium would cause conflicting DNAT translations. `CniCoordinator` enforces `proxy.mode = cni` when Cilium is selected and blocks `proxy.mode = orchestra` to prevent this.
+> **Cilium note:** Cilium implements its own service load balancing via `kubeProxyReplacement=true`. Running Orchestra's eBPF proxy alongside Cilium would cause conflicting DNAT translations. `CniCoordinator` allows `proxy.mode = none` or `cni` when Cilium is selected and blocks `proxy.mode = orchestra` to prevent this.
 
 ### Deploying Cilium 1.20.5 on Orchestra
 
 #### 1. Create the cluster with Cilium CNI
 
 ```bash
-orchestra cluster create mycluster --cni cilium --proxy-mode cni --workers 2
+orchestra cluster create mycluster --cni cilium --proxy-mode none --workers 2
 ```
 
 Wait for the cluster to reach `Running` state and all nodes to register:
 
 ```bash
-orchestra cluster get mycluster2
+orchestra cluster get mycluster
 kubectl get nodes
 ```
 
-#### 2. Remove kube-proxy
+#### 2. Install Cilium (`kubeProxyReplacement=true`)
 
-Cilium fully replaces kube-proxy. Delete the DaemonSet:
-
-```bash
-kubectl -n kube-system delete daemonset kube-proxy
-```
-
-#### 3. Install Cilium
+Orchestra runs `kubeadm init --skip-phases=addon/kube-proxy`, so `kube-proxy` is never deployed. Install Cilium with `kubeProxyReplacement=true`:
 
 **Option A — Cilium CLI:**
 
@@ -61,7 +52,7 @@ kubectl -n kube-system delete daemonset kube-proxy
 cilium install --version 1.20.5 \
   --set kubeProxyReplacement=true \
   --set k8sServiceHost=172.25.0.2  \
-  --set k8sServicePort=6443  \
+  --set k8sServicePort=6443  
   
 
 ```
@@ -80,7 +71,7 @@ helm install cilium cilium/cilium --version 1.20.5 \
 
 Replace `<CONTROL_PLANE_IP>` with the actual IP of your control-plane node (e.g. `172.16.0.2`).
 
-#### 4. Verify
+#### 3. Verify
 
 ```bash
 cilium status        # All components should show OK
@@ -98,17 +89,17 @@ kubectl get pods -n kube-system  # Cilium agent, envoy, and operator running
 
 | Mode | Service dataplane | Description |
 |------|------------------|-------------|
-| `orchestra` | Orchestra eBPF (XDP/TC) | Orchestra owns ClusterIP DNAT in-kernel; `kube-proxy` DaemonSet is not deployed |
-| `cni` | Selected CNI's built-in proxy | Delegates service routing to the CNI (required for Cilium full-eBPF mode) |
-| `kube-proxy` | Standard iptables/ipvs | Traditional Kubernetes kube-proxy; compatible with all CNIs |
+| `none` | CNI / No `kube-proxy` (Default) | Skips `kube-proxy` (`kubeProxyMode=none`); used with Cilium `kubeProxyReplacement=true` |
+| `cni` | Selected CNI's built-in proxy | Explicitly delegates service routing to the CNI (`kubeProxyReplacement=true`) |
+| `orchestra` | Orchestra eBPF (XDP/TC) | Orchestra owns ClusterIP DNAT in-kernel (compatible with `calico`) |
 
 ---
 
 ## eBPF Proxy Mode Architecture
 
-When running with `proxy.mode = orchestra`:
+Orchestra always runs `kubeadm init --skip-phases=addon/kube-proxy`, so `kube-proxy` is never deployed. When running with `proxy.mode = orchestra` (e.g. with `calico`):
 
-1. Kubeadm skips deploying the standard `kube-proxy` DaemonSet.
+1. Kubeadm skips deploying `kube-proxy`.
 2. Orchestra's eBPF dataplane attaches to the bridge interface via `tc_clsact_ingress` and `xdp_ingress` hooks.
 3. Service VIP NAT translation is executed in-kernel before entering the Linux network stack.
 4. Connection tracking is maintained in the `orchestra_conntrack` BPF LRU hash map.
@@ -119,12 +110,10 @@ See [eBPF Dataplane](../architecture/ebpf-dataplane.md) for the full architectur
 
 ## CNI + Proxy Compatibility Matrix
 
-| CNI | `orchestra` proxy | `cni` proxy | `kube-proxy` |
-|-----|:-----------------:|:-----------:|:------------:|
-| `orchestranet` | ✅ Optimal | ⚠️ No CNI proxy built-in | ✅ |
+| CNI | `none` | `cni` proxy | `orchestra` proxy |
+|-----|:------:|:-----------:|:-----------------:|
+| `cilium` | ✅ (`kubeProxyReplacement=true`) | ✅ (`kubeProxyReplacement=true`) | ❌ Conflict |
 | `calico` | ✅ | ✅ Calico eBPF mode | ✅ |
-| `cilium` | ❌ Conflict | ✅ Required | ✅ |
-| `none` | ✅ | ✅ | ✅ |
 
 ---
 

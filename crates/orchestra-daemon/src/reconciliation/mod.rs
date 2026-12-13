@@ -322,7 +322,7 @@ async fn reconcile_bootstrapping(
             }
         }
 
-        // Apply CNI manifest (e.g. orchestranet) or install Cilium with kubeProxyReplacement=true
+        // Apply CNI manifest (Calico) or install Cilium with kubeProxyReplacement=true
         if let Some(cni_manifest) = orchestra_kubernetes::generate_cni_manifest(&cluster.spec) {
             if let Err(e) = bootstrapper
                 .apply_manifest(cp_container_id, &cni_manifest)
@@ -330,9 +330,7 @@ async fn reconcile_bootstrapping(
             {
                 warn!(cluster = %cluster.spec.name, error = %e, "Failed to apply CNI manifest");
             }
-        } else if cluster.spec.cni_plugin == orchestra_core::network::CniPlugin::Cilium
-            && cluster.spec.service_proxy_mode == orchestra_core::network::ServiceProxyMode::Cni
-        {
+        } else if cluster.spec.cni_plugin == orchestra_core::network::CniPlugin::Cilium {
             if let Err(e) = bootstrapper
                 .install_cilium(cp_container_id, &cluster.spec, &cp_ip.to_string())
                 .await

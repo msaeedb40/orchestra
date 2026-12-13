@@ -1,6 +1,6 @@
 # In-Kernel eBPF Service Dataplane
 
-Orchestra replaces traditional `kube-proxy` (iptables/ipvs) with an in-kernel eBPF dataplane using XDP (eXpress Data Path) and TC (`clsact` traffic control) hooks.
+Orchestra runs clusters without `kube-proxy` (`--skip-phases=addon/kube-proxy`), supporting Cilium (`kubeProxyReplacement=true`) or an in-kernel eBPF dataplane using XDP (eXpress Data Path) and TC (`clsact` traffic control) hooks.
 
 ## Dataplane Architecture
 
@@ -48,5 +48,5 @@ Shared between `#![no_std]` kernel programs and userspace Rust:
 
 ## Coexistence & CNI Modes
 
-When running with CNIs that feature their own eBPF kube-proxy replacement (such as Cilium in full-eBPF mode), `CniCoordinator` detects potential hook conflicts and enforces `proxy.mode = cni` to prevent dual NAT translations.
+When running with Cilium (`kubeProxyReplacement=true`), `CniCoordinator` detects potential hook conflicts and blocks `proxy.mode = orchestra` (requiring `none` or `cni`) to prevent dual NAT translations.
 

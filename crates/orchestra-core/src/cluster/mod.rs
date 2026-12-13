@@ -26,7 +26,7 @@ pub struct ClusterSpec {
     pub network_mode: NetworkMode,
     /// Selected CNI plugin for pod-to-pod networking.
     pub cni_plugin: CniPlugin,
-    /// Service dataplane owner (Orchestra eBPF, CNI, kube-proxy).
+    /// Service dataplane owner (none / CNI kubeProxyReplacement / Orchestra eBPF).
     pub service_proxy_mode: ServiceProxyMode,
     /// Pod IP network CIDR block.
     pub pod_cidr: String,
@@ -46,8 +46,8 @@ impl ClusterSpec {
             worker_nodes: 2,
             node_image: DEFAULT_NODE_IMAGE.to_string(),
             network_mode: NetworkMode::Bridge,
-            cni_plugin: CniPlugin::OrchestraNet,
-            service_proxy_mode: ServiceProxyMode::Orchestra,
+            cni_plugin: CniPlugin::Cilium,
+            service_proxy_mode: ServiceProxyMode::None,
             pod_cidr: DEFAULT_POD_CIDR.to_string(),
             service_cidr: DEFAULT_SERVICE_CIDR.to_string(),
             api_server_port: 6443,

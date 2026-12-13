@@ -23,8 +23,8 @@ spec:
       image: kindest/node:v1.31.2
   network:
     mode: bridge
-    cni: orchestranet
-    service_proxy: orchestra
+    cni: cilium
+    service_proxy: none
     pod_cidr: 10.244.0.0/16
     service_cidr: 10.96.0.0/12
     bridge_subnet: 172.30.0.0/16

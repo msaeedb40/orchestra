@@ -120,16 +120,12 @@ pub fn validate_config(config: &OrchestraConfig) -> Result<(), ConfigError> {
         ));
     }
 
-    if config.spec.network.service_proxy == ServiceProxyMode::Cni
-        && matches!(
-            config.spec.network.cni,
-            CniPlugin::None | CniPlugin::OrchestraNet
-        )
+    if config.spec.network.cni == CniPlugin::Cilium
+        && config.spec.network.service_proxy == ServiceProxyMode::Orchestra
     {
-        return Err(ConfigError::ValidationError(format!(
-            "Service proxy mode 'cni' is incompatible with CNI plugin '{}' (requires Cilium or Calico)",
-            config.spec.network.cni
-        )));
+        return Err(ConfigError::ValidationError(
+            "Cilium native eBPF dataplane (kubeProxyReplacement=true) conflicts with service proxy mode 'orchestra'".to_string(),
+        ));
     }
 
     Ok(())

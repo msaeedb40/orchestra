@@ -65,10 +65,11 @@ users:
 
 #[test]
 fn test_cni_manifest_generation() {
-    let mut orchestranet_spec = ClusterSpec::new("orchestranet-cluster", "v1.36.6");
-    orchestranet_spec.cni_plugin = CniPlugin::OrchestraNet;
-    let orchestranet_manifest =
-        generate_cni_manifest(&orchestranet_spec).expect("OrchestraNet manifest generation failed");
-    assert!(orchestranet_manifest.contains("orchestranet"));
-    assert!(orchestranet_manifest.contains("10.244.0.0/16"));
+    let mut cilium_spec = ClusterSpec::new("cilium-cluster", "v1.37.1");
+    cilium_spec.cni_plugin = CniPlugin::Cilium;
+    assert!(generate_cni_manifest(&cilium_spec).is_none());
+
+    let mut calico_spec = ClusterSpec::new("calico-cluster", "v1.37.1");
+    calico_spec.cni_plugin = CniPlugin::Calico;
+    assert!(generate_cni_manifest(&calico_spec).is_none());
 }

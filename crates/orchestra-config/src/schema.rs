@@ -214,10 +214,10 @@ pub struct NetworkConfigSpec {
     /// Network topology mode (bridge, host, overlay).
     #[serde(default)]
     pub mode: NetworkMode,
-    /// Selected CNI plugin (orchestranet, calico, cilium, none).
+    /// Selected CNI plugin (cilium, calico).
     #[serde(default)]
     pub cni: CniPlugin,
-    /// Service dataplane owner (orchestra, cni, kube-proxy).
+    /// Service dataplane owner (none, cni, orchestra).
     #[serde(default)]
     pub service_proxy: ServiceProxyMode,
     /// Pod IP network CIDR.

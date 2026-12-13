@@ -32,21 +32,21 @@ impl fmt::Display for NetworkMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
 pub enum ServiceProxyMode {
-    /// Orchestra native XDP/TC eBPF service proxy.
+    /// No kube-proxy deployed (`kubeProxyReplacement=true`, `kubeProxyMode=none`).
     #[default]
-    Orchestra,
+    None,
     /// Selected CNI provider's built-in dataplane (e.g. Cilium kube-proxy replacement).
     Cni,
-    /// Standard Kubernetes iptables/ipvs `kube-proxy`.
-    KubeProxy,
+    /// Orchestra native XDP/TC eBPF service proxy.
+    Orchestra,
 }
 
 impl fmt::Display for ServiceProxyMode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Orchestra => write!(f, "orchestra"),
+            Self::None => write!(f, "none"),
             Self::Cni => write!(f, "cni"),
-            Self::KubeProxy => write!(f, "kube-proxy"),
+            Self::Orchestra => write!(f, "orchestra"),
         }
     }
 }
@@ -55,9 +55,9 @@ impl std::str::FromStr for ServiceProxyMode {
     type Err = String;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s.to_lowercase().as_str() {
-            "orchestra" => Ok(Self::Orchestra),
+            "none" => Ok(Self::None),
             "cni" | "cni-proxy" => Ok(Self::Cni),
-            "kube-proxy" | "kubeproxy" => Ok(Self::KubeProxy),
+            "orchestra" => Ok(Self::Orchestra),
             other => Err(format!("Unknown service proxy mode: {other}")),
         }
     }
@@ -67,24 +67,18 @@ impl std::str::FromStr for ServiceProxyMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum CniPlugin {
-    /// Orchestra's native lightweight CNI with eBPF dataplane (default).
+    /// Cilium eBPF-native CNI with kubeProxyReplacement=true (default).
     #[default]
-    OrchestraNet,
+    Cilium,
     /// Project Calico standard CNI with BGP routing.
     Calico,
-    /// Cilium eBPF-native CNI.
-    Cilium,
-    /// No CNI deployed automatically; BYO CNI.
-    None,
 }
 
 impl fmt::Display for CniPlugin {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::OrchestraNet => write!(f, "orchestranet"),
-            Self::Calico => write!(f, "calico"),
             Self::Cilium => write!(f, "cilium"),
-            Self::None => write!(f, "none"),
+            Self::Calico => write!(f, "calico"),
         }
     }
 }
@@ -93,10 +87,8 @@ impl std::str::FromStr for CniPlugin {
     type Err = String;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s.to_lowercase().as_str() {
-            "orchestranet" => Ok(Self::OrchestraNet),
-            "calico" => Ok(Self::Calico),
             "cilium" => Ok(Self::Cilium),
-            "none" => Ok(Self::None),
+            "calico" => Ok(Self::Calico),
             other => Err(format!("Unknown CNI plugin: {other}")),
         }
     }
@@ -155,8 +147,11 @@ mod tests {
     #[test]
     fn test_network_modes() {
         assert_eq!(NetworkMode::default(), NetworkMode::Bridge);
-        assert_eq!(ServiceProxyMode::default(), ServiceProxyMode::Orchestra);
-        assert_eq!(CniPlugin::default(), CniPlugin::OrchestraNet);
+        assert_eq!(ServiceProxyMode::default(), ServiceProxyMode::None);
+        assert_eq!(CniPlugin::default(), CniPlugin::Cilium);
+        assert!("kubeproxy".parse::<ServiceProxyMode>().is_err());
+        assert!("kube-proxy".parse::<ServiceProxyMode>().is_err());
+        assert!("orchestranet".parse::<CniPlugin>().is_err());
     }
 
     #[test]
