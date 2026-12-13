@@ -14,7 +14,7 @@
 | **Rust Edition**  | 2024                                              |
 | **Rust Toolchain**| 1.99.1                                            |
 | **Repository**    | https://github.com/msaeedb40/orchestra.git        |
-| **Branch**        | `mybuilds`                                        |
+| **Branch**        | `mybuilds`                                       |
 | **Authors**       | Orchestra Contributors                            |
 
 ---
@@ -122,10 +122,10 @@ Container images used as Kubernetes "nodes" (Docker-in-Docker pattern with conta
 
 | Image                      | Base         | Kubernetes | Entrypoint Features                            |
 |----------------------------|--------------|------------|-------------------------------------------------|
-| `orchestra-node:1.34.12`   | Ubuntu 24.04 | v1.34.x    | cgroup v2 delegation, systemctl shim, containerd|
-| `orchestra-node:1.35.9`    | Ubuntu 24.04 | v1.35.x    | cgroup v2 delegation, systemctl shim, containerd|
-| `orchestra-node:1.36.6`    | Ubuntu 24.04 | v1.36.x    | cgroup v2 delegation, systemctl shim, containerd|
-| `orchestra-node:1.37.1`    | Ubuntu 24.04 | v1.37.x    | cgroup v2 delegation, systemctl shim, containerd|
+| `orchestra-node:1.34.12`   | Ubuntu 24.04 | v1.34.x    | cgroup v2 delegation, systemctl shim, containerd v2.4.3|
+| `orchestra-node:1.35.9`    | Ubuntu 24.04 | v1.35.x    | cgroup v2 delegation, systemctl shim, containerd v2.4.3|
+| `orchestra-node:1.36.6`    | Ubuntu 24.04 | v1.36.x    | cgroup v2 delegation, systemctl shim, containerd v2.4.3|
+| `orchestra-node:1.37.1`    | Ubuntu 24.04 | v1.37.x    | cgroup v2 delegation, systemctl shim, containerd v2.4.3|
 
 **Entrypoint features** (all images):
 - `mount --make-rshared /` and `/sys` for CNI volume propagation
@@ -189,23 +189,18 @@ deployments/docker/docker-compose.yml
 
 ### Supported CNI Plugins
 
-| CNI            | Enum Value     | Description                                      |
-|----------------|----------------|--------------------------------------------------|
-| OrchestraNet   | `orchestra`    | Built-in CNI with eBPF dataplane (default)       |
-| Cilium         | `cilium`       | eBPF-native CNI — kube-proxy replacement capable |
-| Flannel        | `flannel`      | VXLAN overlay networking                         |
-| Calico         | `calico`       | BGP/VXLAN with network policy                    |
-| None           | `none`         | No CNI installed — bring your own                |
+| CNI            | Enum Value     | Description                                              |
+|----------------|----------------|----------------------------------------------------------|
+| Cilium         | `cilium`       | eBPF-native CNI with `kubeProxyReplacement=true` (default)|
+| Calico         | `calico`       | BGP/VXLAN with network policy                            |
 
 ### Service Proxy Modes
 
-| Mode         | Enum Value   | Description                                        |
-|--------------|--------------|----------------------------------------------------|
-| eBPF         | `ebpf`       | Orchestra's native eBPF proxy (default)            |
-| iptables     | `iptables`   | Standard kube-proxy iptables mode                  |
-| IPVS         | `ipvs`       | kube-proxy IPVS mode                               |
-| CNI          | `cni`        | Delegate to CNI plugin (required for Cilium KPR)   |
-| None         | `none`       | No service proxy                                   |
+| Mode         | Enum Value   | Description                                                        |
+|--------------|--------------|--------------------------------------------------------------------|
+| None         | `none`       | No `kube-proxy` (`--skip-phases=addon/kube-proxy`, default)        |
+| CNI          | `cni`        | Delegate to CNI plugin (`kubeProxyReplacement=true`)               |
+| Orchestra    | `orchestra`  | Orchestra's native eBPF XDP/TC proxy (compatible with Calico)      |
 
 ### Network Defaults
 
@@ -241,7 +236,7 @@ deployments/docker/docker-compose.yml
 | ClusterMesh      | disabled| —       | —        |
 
 **Helm release**: `cilium` in `kube-system` (chart `cilium-1.20.5`)
-**kube-proxy**: Deleted — Cilium runs with `kubeProxyReplacement=true`
+**kube-proxy**: Skipped (`--skip-phases=addon/kube-proxy`) — Cilium runs with `kubeProxyReplacement=true`
 
 ### Control Plane Components
 
@@ -329,10 +324,9 @@ orchestra/
 │   └── systemd/                   # Systemd unit files
 ├── scripts/                       # Build, test, install scripts
 ├── configs/                       # Configuration templates
-├── docs/                          # Documentation
+├── docs/                          # Documentation & project manifest (docs/MANIFEST.md)
 ├── tests/                         # Integration tests
-├── benches/                       # Benchmarks
-└── orchestra-manifest/            # This manifest
+└── benches/                       # Benchmarks
 ```
 
 ---
@@ -352,8 +346,8 @@ systemctl --user start orchestrad
 # Verify daemon
 orchestra system ping
 
-# Create cluster with Cilium
-orchestra cluster create mycluster --cni cilium --proxy-mode cni --workers 2
+# Create cluster with Cilium (kubeProxyReplacement=true, proxy-mode=none)
+orchestra cluster create mycluster --cni cilium --proxy-mode none --workers 2
 
 # Install Cilium 1.20.5
 cilium install --version 1.20.5 --set kubeProxyReplacement=true
