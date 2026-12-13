@@ -123,7 +123,7 @@ The root [`setup.sh`](../../setup.sh) replaces all manual steps for the common d
 ./setup.sh --daemon           # Configure + start systemd user service
 ./setup.sh --smoke-test       # Create and delete a test cluster
 ./setup.sh --no-ebpf          # Skip eBPF build (faster CI loops)
-./setup.sh --node-version 1.37.1 # Build a specific node image version
+# Build a specific node image version
 ```
 
 After `./setup.sh`, the `orchestra` and `orchestrad` binaries are on your `PATH` and `orchestrad` is running as a systemd user service.
@@ -157,7 +157,7 @@ cd ebpf && cargo check --all-targets
 
 ### Build eBPF Programs
 
-```bash
+```bash./setup.sh --node-version 1.37.1 
 ./scripts/build-ebpf.sh
 ```
 
