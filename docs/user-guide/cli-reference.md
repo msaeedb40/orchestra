@@ -72,7 +72,8 @@ Manages individual Kubernetes node containers within a cluster.
 
 | Command | Description |
 |---------|-------------|
-| `orchestra node list <CLUSTER>` | List nodes: name, role, status, IP |
+| `
+ ' orchestra node list <CLUSTER>` | List nodes: name, role, status, IP |
 | `orchestra node get <CLUSTER> <NODE>` | Detailed node info |
 | `orchestra node add <CLUSTER> --role <ROLE>` | Add a worker or control-plane node |
 | `orchestra node remove <CLUSTER> <NODE>` | Drain and delete a node |
