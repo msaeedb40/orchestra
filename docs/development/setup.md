@@ -371,7 +371,7 @@ The entrypoint starts `containerd` with CRI enabled, which kubeadm and kubelet u
 | Image Tag | Kubernetes Version | Dockerfile |
 |-----------|-------------------|------------|
 | `orchestra-node:1.37.1` | v1.37.x | `images/orchestra-node-v1.37.1/Dockerfile` |
-| `orchestra-node:1.36.5` | v1.36.x | `images/orchestra-node-v1.36.5/Dockerfile` |
+| `orchestra-node:1.36.6` | v1.36.x | `images/orchestra-node-v1.36.6/Dockerfile` |
 | `orchestra-node:1.35.9` | v1.35.x | `images/orchestra-node-v1.35.9/Dockerfile` |
 | `orchestra-node:1.34.12` | v1.34.x | `images/orchestra-node-v1.34.12/Dockerfile` |
 
@@ -437,7 +437,7 @@ Orchestra requires Clang/LLVM **16+**. Install the LLVM-provided packages:
 
 ```bash
 # Add the LLVM apt repository for the latest stable release
-wget https://apt.llvm.org/llvm.sh && chmod +x llvm.sh && sudo ./llvm.sh 18
-sudo apt-get install -y clang-18 llvm-18
-sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-18 100
+wget https://apt.llvm.org/llvm.sh && chmod +x llvm.sh && sudo ./llvm.sh 22
+sudo apt-get install -y clang-22 llvm-22
+sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-22 100
 ```

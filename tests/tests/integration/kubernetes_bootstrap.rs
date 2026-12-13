@@ -18,8 +18,8 @@ fn test_kubeadm_multi_version_matrix() {
         assert!(init_yaml.contains(&format!("kubernetesVersion: \"{}\"", version)));
         assert!(init_yaml.contains("ClusterConfiguration"));
         assert!(init_yaml.contains("InitConfiguration"));
-        // Orchestra mode should skip kube-proxy addon phase
-        assert!(init_yaml.contains("KubeProxyConfiguration"));
+        // Orchestra mode skips kube-proxy via --skip-phases=addon/kube-proxy instead of KubeProxyConfiguration stub
+        assert!(!init_yaml.contains("KubeProxyConfiguration"));
     }
 }
 
@@ -71,10 +71,4 @@ fn test_cni_manifest_generation() {
         generate_cni_manifest(&orchestranet_spec).expect("OrchestraNet manifest generation failed");
     assert!(orchestranet_manifest.contains("orchestranet"));
     assert!(orchestranet_manifest.contains("10.244.0.0/16"));
-
-    let mut flannel_spec = ClusterSpec::new("flannel-cluster", "v1.36.6");
-    flannel_spec.cni_plugin = CniPlugin::Flannel;
-    let flannel_manifest =
-        generate_cni_manifest(&flannel_spec).expect("Flannel manifest generation failed");
-    assert!(flannel_manifest.contains("kube-flannel"));
 }

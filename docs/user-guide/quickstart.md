@@ -210,7 +210,7 @@ spec:
 ```
 
 ```bash
-orchestra cluster create --config my-cluster.yaml
+orchestra cluster create mycluster1 --config my-cluster.yaml
 ```
 
 See [Configuration Schema](../configuration/schema.md) for all fields.
@@ -222,7 +222,7 @@ See [Configuration Schema](../configuration/schema.md) for all fields.
 | Image Tag | Kubernetes Version |
 |-----------|-------------------|
 | `orchestra-node:1.37.1` | v1.37.1 |
-| `orchestra-node:1.36.5` | v1.36.5 |
+| `orchestra-node:1.36.6` | v1.36.6 |
 | `orchestra-node:1.35.9` | v1.35.9 |
 | `orchestra-node:1.34.12` | v1.34.12 |
 
@@ -237,7 +237,7 @@ Build a specific version:
 ## Next Steps
 
 - [CLI Reference](cli-reference.md) — all commands and flags
-- [CNI Integration](cni-integration.md) — OrchestraNet, Flannel, Calico, Cilium
+- [CNI Integration](cni-integration.md) — OrchestraNet, Calico, Cilium
 - [Configuration Schema](../configuration/schema.md) — full YAML field reference
 - [Developer Setup](../development/setup.md) — building from source, testing, IDE setup
 - [eBPF Dataplane](../architecture/ebpf-dataplane.md) — how the in-kernel service proxy works

@@ -33,7 +33,7 @@ Manages the full Kubernetes cluster lifecycle.
 | `--kubernetes-version <VER>` | latest stable | e.g. `v1.37.1` |
 | `--control-plane <COUNT>` | `1` | Number of control-plane nodes |
 | `--workers <COUNT>` | `2` | Number of worker nodes |
-| `--cni <CNI>` | `orchestranet` | CNI plugin: `orchestranet`, `flannel`, `calico`, `cilium`, `none` |
+| `--cni <CNI>` | `orchestranet` | CNI plugin: `orchestranet`, `calico`, `cilium`, `none` |
 | `--proxy-mode <MODE>` | `orchestra` | Service proxy: `orchestra`, `cni`, `kube-proxy` |
 | `--pod-cidr <CIDR>` | `10.244.0.0/16` | Pod IP allocation range |
 | `--service-cidr <CIDR>` | `10.96.0.0/12` | Service VIP range |
@@ -55,10 +55,10 @@ orchestra cluster create prod \
   --workers 3 \
   --cni cilium \
   --proxy-mode cni \
-  --wait
+  --wait 
 
 # From YAML manifest
-orchestra cluster create --config cluster.yaml
+orchestra cluster create mycluster2 --config  file.yaml
 
 # Delete without prompt
 orchestra cluster delete dev --yes

@@ -49,7 +49,9 @@ pub const DEFAULT_METRICS_PORT: u16 = 9090;
 pub const DEFAULT_NODE_IMAGE: &str = "kindest/node:v1.31.2";
 
 /// List of actively supported Kubernetes minor versions.
-pub const SUPPORTED_K8S_VERSIONS: &[&str] = &["1.28", "1.29", "1.30", "1.31", "1.32"];
+pub const SUPPORTED_K8S_VERSIONS: &[&str] = &[
+    "1.28", "1.29", "1.30", "1.31", "1.32", "1.34", "1.35", "1.36", "1.37",
+];
 
 /// Default timeout for individual container runtime operations.
 pub const DEFAULT_RUNTIME_TIMEOUT: Duration = Duration::from_secs(60);

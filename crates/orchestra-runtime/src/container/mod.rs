@@ -295,9 +295,60 @@ fn node_capabilities(role: &NodeRole) -> Vec<String> {
     caps
 }
 
+/// Ensures a managed resolv.conf with public upstream resolvers exists for node containers.
+/// Uses `$HOME/.local/share/orchestra/orchestra-resolv.conf` so systemd `PrivateTmp` and
+/// Docker Desktop file sharing both expose the file cleanly to the Docker daemon.
+fn try_write_resolv_conf(
+    dir: &std::path::Path,
+    desired: &str,
+) -> std::io::Result<std::path::PathBuf> {
+    std::fs::create_dir_all(dir)?;
+    let path = dir.join("orchestra-resolv.conf");
+    let needs_write = std::fs::read_to_string(&path)
+        .map(|existing| existing != desired)
+        .unwrap_or(true);
+    if needs_write {
+        std::fs::write(&path, desired)?;
+    }
+    Ok(path)
+}
+
+/// Ensures a managed resolv.conf with public upstream resolvers exists for node containers.
+/// Uses `$HOME/.local/share/orchestra/orchestra-resolv.conf` so systemd `PrivateTmp` and
+/// Docker Desktop file sharing both expose the file cleanly to the Docker daemon, falling
+/// back to `std::env::temp_dir()` when `$HOME` is not writable.
+fn ensure_node_resolv_conf() -> String {
+    let desired = "nameserver 1.1.1.1\nnameserver 8.8.8.8\n";
+    if let Some(home) = std::env::var_os("HOME") {
+        let primary = std::path::PathBuf::from(home).join(".local/share/orchestra");
+        if let Ok(path) = try_write_resolv_conf(&primary, desired) {
+            return path.to_string_lossy().into_owned();
+        }
+    }
+    let fallback = std::env::temp_dir();
+    match try_write_resolv_conf(&fallback, desired) {
+        Ok(path) => path.to_string_lossy().into_owned(),
+        Err(err) => {
+            tracing::warn!(error = %err, dir = %fallback.display(), "Failed to write managed resolv.conf");
+            fallback
+                .join("orchestra-resolv.conf")
+                .to_string_lossy()
+                .into_owned()
+        }
+    }
+}
+
 /// Returns the mounts required inside a node container for kubelet + containerd.
 fn node_mounts() -> Vec<Mount> {
+    let resolv_conf_path = ensure_node_resolv_conf();
     vec![
+        Mount {
+            target: Some("/etc/resolv.conf".to_string()),
+            source: Some(resolv_conf_path),
+            typ: Some(MountTypeEnum::BIND),
+            read_only: Some(true),
+            ..Default::default()
+        },
         Mount {
             target: Some("/lib/modules".to_string()),
             source: Some("/lib/modules".to_string()),
@@ -335,4 +386,24 @@ fn control_plane_port_bindings() -> HashMap<String, Option<Vec<bollard::models::
         }]),
     );
     bindings
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_node_mounts_includes_resolv_conf() {
+        let mounts = node_mounts();
+        let resolv = mounts
+            .iter()
+            .find(|m| m.target.as_deref() == Some("/etc/resolv.conf"))
+            .expect("/etc/resolv.conf mount missing");
+        assert_eq!(resolv.typ, Some(MountTypeEnum::BIND));
+        assert_eq!(resolv.read_only, Some(true));
+        let src = resolv.source.as_deref().unwrap();
+        let contents = std::fs::read_to_string(src).unwrap();
+        assert!(contents.contains("nameserver 1.1.1.1"));
+        assert!(contents.contains("nameserver 8.8.8.8"));
+    }
 }

@@ -70,8 +70,6 @@ pub enum CniPlugin {
     /// Orchestra's native lightweight CNI with eBPF dataplane (default).
     #[default]
     OrchestraNet,
-    /// Flannel overlay (VXLAN) CNI.
-    Flannel,
     /// Project Calico standard CNI with BGP routing.
     Calico,
     /// Cilium eBPF-native CNI.
@@ -84,7 +82,6 @@ impl fmt::Display for CniPlugin {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::OrchestraNet => write!(f, "orchestranet"),
-            Self::Flannel => write!(f, "flannel"),
             Self::Calico => write!(f, "calico"),
             Self::Cilium => write!(f, "cilium"),
             Self::None => write!(f, "none"),
@@ -97,7 +94,6 @@ impl std::str::FromStr for CniPlugin {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s.to_lowercase().as_str() {
             "orchestranet" => Ok(Self::OrchestraNet),
-            "flannel" => Ok(Self::Flannel),
             "calico" => Ok(Self::Calico),
             "cilium" => Ok(Self::Cilium),
             "none" => Ok(Self::None),

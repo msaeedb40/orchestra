@@ -4,6 +4,7 @@ FROM ${BASE_IMAGE} AS base
 
 ARG KUBERNETES_VERSION=v1.34.12
 ARG CRICTL_VERSION=v1.31.1
+ARG CONTAINERD_VERSION=2.4.3
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV KUBERNETES_VERSION=${KUBERNETES_VERSION}
@@ -24,7 +25,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     procps \
     socat \
     conntrack \
-    containerd \
     runc \
     systemd \
     systemd-sysv \
@@ -33,9 +33,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     jq \
     && rm -rf /var/lib/apt/lists/*
 
-# 2. Configure containerd default configuration
-RUN mkdir -p /etc/containerd && \
-    containerd config default | tee /etc/containerd/config.toml > /dev/null && \
+# 2. Install containerd v${CONTAINERD_VERSION} and configure default configuration
+RUN ARCH=$(dpkg --print-architecture) && \
+    curl -fsSL "https://github.com/containerd/containerd/releases/download/v${CONTAINERD_VERSION}/containerd-${CONTAINERD_VERSION}-linux-${ARCH}.tar.gz" | tar -C /usr/local -xz && \
+    mkdir -p /etc/containerd && \
+    /usr/local/bin/containerd config default | tee /etc/containerd/config.toml > /dev/null && \
     sed -i 's/SystemdCgroup = false/SystemdCgroup = true/' /etc/containerd/config.toml
 
 # 3. Install Kubernetes binaries (kubeadm, kubelet, kubectl)

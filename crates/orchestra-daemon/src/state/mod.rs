@@ -1,5 +1,6 @@
 //! Shared daemon application state and dependencies.
 
+use orchestra_ebpf::ServiceDataplane;
 use orchestra_runtime::{DockerClient, DockerRuntimeProvider};
 use orchestra_security::{
     AuditLogger, IsolationChecker, RbacEnforcer, SecurityPolicy, TokenManager,
@@ -11,6 +12,7 @@ use orchestra_storage::database::Database;
 pub struct DaemonState {
     pub db: Database,
     pub runtime: DockerRuntimeProvider,
+    pub dataplane: ServiceDataplane,
     pub security_policy: SecurityPolicy,
     pub rbac: RbacEnforcer,
     pub tokens: TokenManager,
@@ -24,6 +26,7 @@ impl DaemonState {
         Self {
             db,
             runtime,
+            dataplane: ServiceDataplane::new(),
             security_policy: SecurityPolicy::default(),
             rbac: RbacEnforcer::default(),
             tokens: TokenManager::new(),
@@ -45,6 +48,7 @@ impl DaemonState {
         Self {
             db,
             runtime,
+            dataplane: ServiceDataplane::new(),
             security_policy,
             rbac,
             tokens,

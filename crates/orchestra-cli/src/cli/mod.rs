@@ -49,8 +49,20 @@ pub enum Commands {
     /// Inspect and manage eBPF programs and maps
     Ebpf(EbpfArgs),
 
+    /// Inspect Kubernetes cluster state and components
+    Kubernetes(KubernetesArgs),
+
+    /// Manage and validate Orchestra configuration files
+    Config(ConfigArgs),
+
+    /// Manage the Orchestra daemon lifecycle
+    Daemon(DaemonArgs),
+
     /// Check daemon health and system information
     System(SystemArgs),
+
+    /// Generate shell completion scripts
+    Completion(CompletionArgs),
 }
 
 #[derive(Args, Debug)]
@@ -71,7 +83,7 @@ pub enum ClusterCommands {
         config: Option<PathBuf>,
 
         /// Kubernetes version (e.g. v1.37.1)
-        #[arg(long, default_value = "v1.37.1")]
+        #[arg(long, visible_alias = "kubernetes-version", default_value = "v1.37.1")]
         k8s_version: String,
 
         /// Number of control plane nodes
@@ -86,13 +98,29 @@ pub enum ClusterCommands {
         #[arg(long, default_value = "orchestra-node:1.37.1")]
         node_image: String,
 
-        /// CNI plugin (orchestranet, flannel, calico, cilium, none)
-        #[arg(long, default_value = "orchestranet")]
+        /// CNI plugin (orchestranet, calico, cilium, none)
+        #[arg(long, visible_alias = "network-plugin", default_value = "orchestranet")]
         cni: String,
 
         /// Service dataplane proxy mode (orchestra, cni, kube-proxy)
-        #[arg(long, default_value = "orchestra")]
+        #[arg(long, visible_alias = "service-proxy", default_value = "orchestra")]
         proxy_mode: String,
+
+        /// Pod network CIDR (e.g. 10.244.0.0/16 or 10.10.0.0/16)
+        #[arg(long, default_value = "10.244.0.0/16")]
+        pod_cidr: String,
+
+        /// Service ClusterIP CIDR
+        #[arg(long, default_value = "10.96.0.0/12")]
+        service_cidr: String,
+
+        /// Wait for cluster to become Ready
+        #[arg(long, default_value_t = false)]
+        wait: bool,
+
+        /// Timeout when waiting for cluster readiness (e.g. 10m)
+        #[arg(long, default_value = "10m")]
+        timeout: String,
     },
 
     /// List all clusters
@@ -104,10 +132,30 @@ pub enum ClusterCommands {
         name: String,
     },
 
+    /// Inspect cluster details, networking, and eBPF state
+    Inspect {
+        /// Cluster name or ID
+        name: String,
+    },
+
+    /// Upgrade a cluster's Kubernetes version
+    Upgrade {
+        /// Cluster name or ID
+        name: String,
+
+        /// Target Kubernetes version
+        #[arg(long, visible_alias = "kubernetes-version")]
+        k8s_version: String,
+    },
+
     /// Delete a cluster
     Delete {
         /// Cluster name or ID
         name: String,
+
+        /// Skip confirmation prompt
+        #[arg(short, long, default_value_t = false)]
+        yes: bool,
     },
 
     /// Start a stopped cluster
@@ -155,6 +203,33 @@ pub enum NodeCommands {
         /// Node name or ID
         node: String,
     },
+
+    /// Get details for a specific node
+    Get {
+        /// Cluster name
+        cluster: String,
+
+        /// Node name or ID
+        node: String,
+    },
+
+    /// Restart a node container
+    Restart {
+        /// Cluster name
+        cluster: String,
+
+        /// Node name or ID
+        node: String,
+    },
+
+    /// Inspect a node's runtime and Kubernetes state
+    Inspect {
+        /// Cluster name
+        cluster: String,
+
+        /// Node name or ID
+        node: String,
+    },
 }
 
 #[derive(Args, Debug)]
@@ -170,6 +245,34 @@ pub enum NetworkCommands {
         /// Cluster name
         cluster: String,
     },
+
+    /// Inspect detailed network topology and interfaces
+    Inspect {
+        /// Cluster name
+        cluster: String,
+    },
+
+    /// Show active CNI and service proxy mode
+    Mode {
+        /// Cluster name
+        cluster: String,
+    },
+
+    /// List service endpoints tracked by Orchestra
+    Endpoints {
+        /// Cluster name
+        cluster: String,
+    },
+
+    /// Configure network/service-proxy settings
+    Configure {
+        /// Cluster name
+        cluster: String,
+
+        /// Service dataplane proxy mode (orchestra, cni, kube-proxy)
+        #[arg(long)]
+        service_proxy: String,
+    },
 }
 
 #[derive(Args, Debug)]
@@ -182,6 +285,106 @@ pub struct EbpfArgs {
 pub enum EbpfCommands {
     /// Show eBPF subsystem status
     Status,
+
+    /// List Orchestra-owned eBPF programs
+    Programs,
+
+    /// List Orchestra-owned eBPF maps
+    Maps,
+
+    /// List attached eBPF links
+    Links,
+
+    /// Stream eBPF dataplane events
+    Events,
+
+    /// Inspect eBPF subsystem details
+    Inspect,
+}
+
+#[derive(Args, Debug)]
+pub struct KubernetesArgs {
+    #[command(subcommand)]
+    pub command: KubernetesCommands,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum KubernetesCommands {
+    /// Show Kubernetes version matrix
+    Version,
+
+    /// Show Kubernetes control-plane status
+    Status {
+        /// Cluster name
+        cluster: String,
+    },
+
+    /// Show Kubernetes nodes
+    Nodes {
+        /// Cluster name
+        cluster: String,
+    },
+
+    /// Show Kubernetes system components
+    Components {
+        /// Cluster name
+        cluster: String,
+    },
+}
+
+#[derive(Args, Debug)]
+pub struct ConfigArgs {
+    #[command(subcommand)]
+    pub command: ConfigCommands,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum ConfigCommands {
+    /// View parsed configuration file
+    View {
+        /// Path to config file (YAML or TOML)
+        #[arg(short, long)]
+        file: PathBuf,
+    },
+
+    /// Validate a configuration file
+    Validate {
+        /// Path to config file (YAML or TOML)
+        #[arg(short, long)]
+        file: PathBuf,
+    },
+
+    /// Set a CLI/config key
+    Set {
+        /// Configuration key
+        key: String,
+        /// Configuration value
+        value: String,
+    },
+
+    /// Show the current kubeconfig context
+    CurrentContext,
+}
+
+#[derive(Args, Debug)]
+pub struct DaemonArgs {
+    #[command(subcommand)]
+    pub command: DaemonCommands,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum DaemonCommands {
+    /// Start the Orchestra daemon
+    Start,
+
+    /// Stop the Orchestra daemon
+    Stop,
+
+    /// Check Orchestra daemon status
+    Status,
+
+    /// Show Orchestra daemon logs
+    Logs,
 }
 
 #[derive(Args, Debug)]
@@ -197,4 +400,94 @@ pub enum SystemCommands {
 
     /// Retrieve daemon and system info
     Info,
+
+    /// Check system & daemon health
+    Health,
+
+    /// Run system diagnostics
+    Diagnostics,
+
+    /// Print CLI version
+    Version,
+}
+
+#[derive(Args, Debug)]
+pub struct CompletionArgs {
+    #[command(subcommand)]
+    pub command: CompletionCommands,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum CompletionCommands {
+    /// Generate bash completion script
+    Bash,
+
+    /// Generate zsh completion script
+    Zsh,
+
+    /// Generate fish completion script
+    Fish,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_cli_parses_custom_pod_cidr_and_new_subcommands() {
+        let cli = Cli::try_parse_from([
+            "orchestra",
+            "cluster",
+            "create",
+            "dev",
+            "--kubernetes-version",
+            "v1.37.1",
+            "--pod-cidr",
+            "10.10.0.0/16",
+            "--network-plugin",
+            "cilium",
+            "--service-proxy",
+            "cni",
+        ])
+        .unwrap();
+        match cli.command {
+            Commands::Cluster(ClusterArgs {
+                command:
+                    ClusterCommands::Create {
+                        pod_cidr,
+                        cni,
+                        proxy_mode,
+                        ..
+                    },
+            }) => {
+                assert_eq!(pod_cidr, "10.10.0.0/16");
+                assert_eq!(cni, "cilium");
+                assert_eq!(proxy_mode, "cni");
+            }
+            _ => panic!("unexpected command"),
+        }
+
+        assert!(Cli::try_parse_from(["orchestra", "cluster", "inspect", "dev"]).is_ok());
+        assert!(Cli::try_parse_from(["orchestra", "node", "restart", "dev", "w1"]).is_ok());
+        assert!(
+            Cli::try_parse_from([
+                "orchestra",
+                "network",
+                "configure",
+                "dev",
+                "--service-proxy",
+                "orchestra"
+            ])
+            .is_ok()
+        );
+        assert!(Cli::try_parse_from(["orchestra", "ebpf", "programs"]).is_ok());
+        assert!(Cli::try_parse_from(["orchestra", "kubernetes", "version"]).is_ok());
+        assert!(
+            Cli::try_parse_from(["orchestra", "config", "validate", "-f", "orchestra.yaml"])
+                .is_ok()
+        );
+        assert!(Cli::try_parse_from(["orchestra", "daemon", "status"]).is_ok());
+        assert!(Cli::try_parse_from(["orchestra", "system", "health"]).is_ok());
+        assert!(Cli::try_parse_from(["orchestra", "completion", "bash"]).is_ok());
+    }
 }

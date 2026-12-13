@@ -44,10 +44,6 @@ mod tests {
             .is_ok()
         );
         assert!(
-            CniCoordinator::validate_compatibility(CniPlugin::Flannel, ServiceProxyMode::Orchestra)
-                .is_ok()
-        );
-        assert!(
             CniCoordinator::validate_compatibility(CniPlugin::Cilium, ServiceProxyMode::Cni)
                 .is_ok()
         );

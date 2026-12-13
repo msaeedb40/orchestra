@@ -42,13 +42,22 @@ impl<R: RuntimeProvider> ClusterBootstrapper<R> {
             )));
         }
 
-        // 2. Execute kubeadm init
+        // 2. Execute kubeadm init (skip kube-proxy addon when Orchestra or CNI handles service proxy)
         info!(container_id, "Executing kubeadm init");
-        let init_cmd =
-            "kubeadm init --config=/tmp/kubeadm-config.yaml --ignore-preflight-errors=all --v=5";
+        let skip_proxy_flag = if matches!(
+            spec.service_proxy_mode,
+            orchestra_core::network::ServiceProxyMode::KubeProxy
+        ) {
+            ""
+        } else {
+            " --skip-phases=addon/kube-proxy"
+        };
+        let init_cmd = format!(
+            "kubeadm init --config=/tmp/kubeadm-config.yaml --ignore-preflight-errors=all{skip_proxy_flag} --v=5"
+        );
         let (exit_code, output) = self
             .runtime
-            .exec_in_node(container_id, &["sh", "-c", init_cmd])
+            .exec_in_node(container_id, &["sh", "-c", &init_cmd])
             .await
             .map_err(|e| KubernetesError::KubeadmInitFailed(e.to_string()))?;
 
@@ -124,6 +133,67 @@ impl<R: RuntimeProvider> ClusterBootstrapper<R> {
         }
 
         info!(worker_container_id, "Worker joined cluster successfully");
+        Ok(())
+    }
+
+    /// Applies a Kubernetes YAML manifest inside the control-plane node.
+    pub async fn apply_manifest(
+        &self,
+        cp_container_id: &str,
+        manifest_yaml: &str,
+    ) -> Result<(), KubernetesError> {
+        let cmd = format!(
+            "cat <<'EOF' | kubectl --kubeconfig=/etc/kubernetes/admin.conf apply -f -\n{manifest_yaml}\nEOF"
+        );
+        let (exit_code, output) = self
+            .runtime
+            .exec_in_node(cp_container_id, &["sh", "-c", &cmd])
+            .await
+            .map_err(|e| KubernetesError::ManifestApplyFailed(e.to_string()))?;
+
+        if exit_code != 0 {
+            return Err(KubernetesError::ManifestApplyFailed(format!(
+                "kubectl apply failed with code {exit_code}: {output}"
+            )));
+        }
+
+        info!(cp_container_id, "Applied Kubernetes manifest successfully");
+        Ok(())
+    }
+
+    /// Installs Cilium with kubeProxyReplacement=true when CNI proxy mode is selected.
+    pub async fn install_cilium(
+        &self,
+        cp_container_id: &str,
+        spec: &ClusterSpec,
+        cp_ip: &str,
+    ) -> Result<(), KubernetesError> {
+        info!(cp_container_id, pod_cidr = %spec.pod_cidr, "Installing Cilium with kubeProxyReplacement=true");
+        let cmd = format!(
+            "if command -v helm >/dev/null 2>&1; then \
+                helm repo add cilium https://helm.cilium.io/ >/dev/null 2>&1 || true; \
+                helm upgrade --install cilium cilium/cilium --namespace kube-system \
+                    --kubeconfig /etc/kubernetes/admin.conf \
+                    --set kubeProxyReplacement=true \
+                    --set k8sServiceHost={cp_ip} \
+                    --set k8sServicePort=6443 \
+                    --set ipam.operator.clusterPoolIPv4PodCIDRList={pod_cidr}; \
+             else \
+                echo 'helm not installed on node; skipping automatic Cilium install' >&2; \
+             fi",
+            pod_cidr = spec.pod_cidr
+        );
+        let (exit_code, output) = self
+            .runtime
+            .exec_in_node(cp_container_id, &["sh", "-c", &cmd])
+            .await
+            .map_err(|e| KubernetesError::ManifestApplyFailed(e.to_string()))?;
+
+        if exit_code != 0 {
+            return Err(KubernetesError::ManifestApplyFailed(format!(
+                "Cilium install failed with code {exit_code}: {output}"
+            )));
+        }
         Ok(())
     }
 }

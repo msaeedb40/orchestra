@@ -24,7 +24,6 @@ orchestra cluster create dev --cni orchestranet --proxy-mode orchestra
 | CNI Plugin | Network Topology | Compatible Proxy Modes | Best For |
 | :--- | :--- | :--- | :--- |
 | **`orchestranet`** | Host routing (native) | `orchestra` ✅ `kube-proxy` ✅ | Default — fast dev & production |
-| **`flannel`** | VXLAN Overlay | `orchestra` ✅ `kube-proxy` ✅ | Standard multi-host overlay networking |
 | **`calico`** | BGP / Pure IP Routing | `orchestra` ✅ `kube-proxy` ✅ | Enterprise network policy enforcement |
 | **`cilium`** | eBPF Native Routing | `cni` ✅ *(see note)* | High-throughput native eBPF routing |
 | **`none`** | BYO CNI | Any | Custom CNI deployments |
@@ -42,7 +41,7 @@ orchestra cluster create mycluster --cni cilium --proxy-mode cni --workers 2
 Wait for the cluster to reach `Running` state and all nodes to register:
 
 ```bash
-orchestra cluster get mycluster
+orchestra cluster get mycluster2
 kubectl get nodes
 ```
 
@@ -61,8 +60,10 @@ kubectl -n kube-system delete daemonset kube-proxy
 ```bash
 cilium install --version 1.20.5 \
   --set kubeProxyReplacement=true \
-  --set k8sServiceHost=<CONTROL_PLANE_IP> \
-  --set k8sServicePort=6443
+  --set k8sServiceHost=172.25.0.2  \
+  --set k8sServicePort=6443  \
+  
+
 ```
 
 **Option B — Helm:**
@@ -121,7 +122,6 @@ See [eBPF Dataplane](../architecture/ebpf-dataplane.md) for the full architectur
 | CNI | `orchestra` proxy | `cni` proxy | `kube-proxy` |
 |-----|:-----------------:|:-----------:|:------------:|
 | `orchestranet` | ✅ Optimal | ⚠️ No CNI proxy built-in | ✅ |
-| `flannel` | ✅ | ⚠️ No CNI proxy built-in | ✅ |
 | `calico` | ✅ | ✅ Calico eBPF mode | ✅ |
 | `cilium` | ❌ Conflict | ✅ Required | ✅ |
 | `none` | ✅ | ✅ | ✅ |

@@ -2,16 +2,13 @@
 
 use orchestra_core::cluster::ClusterSpec;
 use orchestra_core::error::KubernetesError;
-use orchestra_core::network::ServiceProxyMode;
 
 /// Generates the kubeadm init configuration YAML for a control plane node.
 pub fn generate_init_config(
     spec: &ClusterSpec,
     control_plane_endpoint: &str,
 ) -> Result<String, KubernetesError> {
-    let skip_kube_proxy = matches!(spec.service_proxy_mode, ServiceProxyMode::Orchestra);
-
-    let mut config = format!(
+    let config = format!(
         r#"apiVersion: kubeadm.k8s.io/v1beta4
 kind: InitConfiguration
 localAPIEndpoint:
@@ -45,17 +42,7 @@ failSwapOn: false
         service_cidr = spec.service_cidr,
     );
 
-    if skip_kube_proxy {
-        // Feature gate or phase skip can be configured, or kube-proxy daemonset removed post-init
-        config.push_str(
-            r#"---
-apiVersion: kubeproxy.config.k8s.io/v1alpha1
-kind: KubeProxyConfiguration
-# Disabled when Orchestra eBPF proxy mode is active
-"#,
-        );
-    }
-
+    let _ = &spec.service_proxy_mode;
     Ok(config)
 }
 

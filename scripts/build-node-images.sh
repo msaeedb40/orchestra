@@ -5,13 +5,13 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 # Release Matrix:
 # orchestra-node:1.37.1  -> images/orchestra-node-v1.37.1
-# orchestra-node:1.36.5  -> images/orchestra-node-v1.36.5
+# orchestra-node:1.36.6  -> images/orchestra-node-v1.36.6
 # orchestra-node:1.35.9  -> images/orchestra-node-v1.35.9
 # orchestra-node:1.34.12 -> images/orchestra-node-v1.34.12
 
 declare -A K8S_VERSIONS=(
     ["1.37.1"]="v1.37.1"
-    ["1.36.5"]="v1.36.5"
+    ["1.36.6"]="v1.36.6"
     ["1.35.9"]="v1.35.9"
     ["1.34.12"]="v1.34.12"
 )

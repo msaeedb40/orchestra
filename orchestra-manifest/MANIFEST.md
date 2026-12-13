@@ -124,7 +124,7 @@ Container images used as Kubernetes "nodes" (Docker-in-Docker pattern with conta
 |----------------------------|--------------|------------|-------------------------------------------------|
 | `orchestra-node:1.34.12`   | Ubuntu 24.04 | v1.34.x    | cgroup v2 delegation, systemctl shim, containerd|
 | `orchestra-node:1.35.9`    | Ubuntu 24.04 | v1.35.x    | cgroup v2 delegation, systemctl shim, containerd|
-| `orchestra-node:1.36.5`    | Ubuntu 24.04 | v1.36.x    | cgroup v2 delegation, systemctl shim, containerd|
+| `orchestra-node:1.36.6`    | Ubuntu 24.04 | v1.36.x    | cgroup v2 delegation, systemctl shim, containerd|
 | `orchestra-node:1.37.1`    | Ubuntu 24.04 | v1.37.x    | cgroup v2 delegation, systemctl shim, containerd|
 
 **Entrypoint features** (all images):
@@ -321,7 +321,7 @@ orchestra/
 ├── images/
 │   ├── orchestra-node-v1.34.12/   # Node image (K8s 1.34)
 │   ├── orchestra-node-v1.35.9/    # Node image (K8s 1.35)
-│   ├── orchestra-node-v1.36.5/    # Node image (K8s 1.36)
+│   ├── orchestra-node-v1.36.6/    # Node image (K8s 1.36)
 │   └── orchestra-node-v1.37.1/    # Node image (K8s 1.37)
 ├── deployments/
 │   ├── docker/                    # Docker Compose deployment

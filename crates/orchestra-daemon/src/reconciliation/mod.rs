@@ -322,6 +322,35 @@ async fn reconcile_bootstrapping(
             }
         }
 
+        // Apply CNI manifest (e.g. orchestranet) or install Cilium with kubeProxyReplacement=true
+        if let Some(cni_manifest) = orchestra_kubernetes::generate_cni_manifest(&cluster.spec) {
+            if let Err(e) = bootstrapper
+                .apply_manifest(cp_container_id, &cni_manifest)
+                .await
+            {
+                warn!(cluster = %cluster.spec.name, error = %e, "Failed to apply CNI manifest");
+            }
+        } else if cluster.spec.cni_plugin == orchestra_core::network::CniPlugin::Cilium
+            && cluster.spec.service_proxy_mode == orchestra_core::network::ServiceProxyMode::Cni
+        {
+            if let Err(e) = bootstrapper
+                .install_cilium(cp_container_id, &cluster.spec, &cp_ip.to_string())
+                .await
+            {
+                warn!(cluster = %cluster.spec.name, error = %e, "Failed to install Cilium");
+            }
+        }
+
+        // Attach Orchestra eBPF service dataplane when proxy mode is Orchestra
+        if orchestra_network::CniCoordinator::should_load_orchestra_dataplane(
+            cluster.spec.service_proxy_mode,
+        ) {
+            let bridge_name = format!("orch-{}", cluster.spec.name);
+            if let Err(e) = state.dataplane.attach_to_bridge(&bridge_name) {
+                warn!(cluster = %cluster.spec.name, bridge = %bridge_name, error = %e, "Failed to attach eBPF service dataplane");
+            }
+        }
+
         // Join worker nodes
         let (code, join_output) = state
             .runtime

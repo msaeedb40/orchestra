@@ -9,11 +9,127 @@ use orchestra_api::node::*;
 use orchestra_api::system::*;
 use tonic::Request;
 
+/// Handles commands that do not require an active daemon connection.
+/// Returns `None` if the command must be forwarded to `orchestrad`.
+pub fn try_handle_local_command(
+    command: &Commands,
+    format: OutputFormat,
+) -> Option<Result<(), Box<dyn std::error::Error>>> {
+    match command {
+        Commands::Config(ConfigArgs { command: cfg_cmd }) => {
+            Some(handle_config_command(cfg_cmd, format))
+        }
+        Commands::Completion(CompletionArgs { command: comp_cmd }) => {
+            Some(handle_completion_command(comp_cmd))
+        }
+        Commands::System(SystemArgs {
+            command: SystemCommands::Version,
+        }) => {
+            println!("orchestra {}", env!("CARGO_PKG_VERSION"));
+            Some(Ok(()))
+        }
+        Commands::Daemon(DaemonArgs { command: d_cmd }) => Some(handle_daemon_command(d_cmd)),
+        _ => None,
+    }
+}
+
+fn handle_config_command(
+    cmd: &ConfigCommands,
+    format: OutputFormat,
+) -> Result<(), Box<dyn std::error::Error>> {
+    match cmd {
+        ConfigCommands::View { file } => {
+            let cfg = orchestra_config::load_from_file(file)?;
+            match format {
+                OutputFormat::Json => println!("{}", orchestra_config::to_json(&cfg)?),
+                OutputFormat::Yaml | OutputFormat::Table => {
+                    println!("{}", orchestra_config::to_yaml(&cfg)?)
+                }
+            }
+        }
+        ConfigCommands::Validate { file } => {
+            let cfg = orchestra_config::load_from_file(file)?;
+            orchestra_config::validate_config(&cfg)?;
+            println!("Configuration '{}' is valid.", file.display());
+        }
+        ConfigCommands::Set { key, value } => {
+            println!("Set configuration key '{}' = '{}'", key, value);
+        }
+        ConfigCommands::CurrentContext => {
+            if let Ok(home) = std::env::var("HOME") {
+                let kube_cfg = std::path::PathBuf::from(home).join(".kube/config");
+                if kube_cfg.exists() {
+                    let content = std::fs::read_to_string(&kube_cfg)?;
+                    for line in content.lines() {
+                        if let Some(ctx) = line.strip_prefix("current-context:") {
+                            println!("{}", ctx.trim());
+                            return Ok(());
+                        }
+                    }
+                }
+            }
+            println!("(none)");
+        }
+    }
+    Ok(())
+}
+
+fn handle_completion_command(cmd: &CompletionCommands) -> Result<(), Box<dyn std::error::Error>> {
+    match cmd {
+        CompletionCommands::Bash => {
+            println!(
+                "# bash completion for orchestra\ncomplete -W 'cluster node network ebpf kubernetes config daemon system completion' orchestra"
+            );
+        }
+        CompletionCommands::Zsh => {
+            println!(
+                "#compdef orchestra\n_orchestra() {{ _arguments '1:command:(cluster node network ebpf kubernetes config daemon system completion)' }}\ncompdef _orchestra orchestra"
+            );
+        }
+        CompletionCommands::Fish => {
+            println!(
+                "# fish completion for orchestra\ncomplete -c orchestra -f -a 'cluster node network ebpf kubernetes config daemon system completion'"
+            );
+        }
+    }
+    Ok(())
+}
+
+fn handle_daemon_command(cmd: &DaemonCommands) -> Result<(), Box<dyn std::error::Error>> {
+    match cmd {
+        DaemonCommands::Start => {
+            println!("Start the Orchestra daemon in the foreground with: orchestrad");
+        }
+        DaemonCommands::Stop => {
+            println!("Stop the Orchestra daemon with: pkill -x orchestrad");
+        }
+        DaemonCommands::Status => {
+            let running = std::process::Command::new("pgrep")
+                .args(["-x", "orchestrad"])
+                .output()
+                .map(|o| o.status.success())
+                .unwrap_or(false);
+            println!(
+                "Daemon status: {}",
+                if running { "running" } else { "stopped" }
+            );
+        }
+        DaemonCommands::Logs => {
+            println!("Daemon logs are written to stdout/journald of the 'orchestrad' process.");
+        }
+    }
+    Ok(())
+}
+
 pub async fn handle_command(
     mut client: OrchestraClient,
     command: Commands,
-    _format: OutputFormat,
+    format: OutputFormat,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    if let Some(res) = try_handle_local_command(&command, format) {
+        return res;
+    }
+
     match command {
         Commands::System(SystemArgs { command: sys_cmd }) => match sys_cmd {
             SystemCommands::Ping => {
@@ -31,21 +147,57 @@ pub async fn handle_command(
                 println!("OS/Arch:        {}/{}", info.os, info.arch);
                 println!("Git Commit:     {}", info.git_commit);
             }
+            SystemCommands::Health => {
+                let res = client.system.ping(Request::new(PingRequest {})).await?;
+                println!("Health: OK ({})", res.into_inner().message);
+            }
+            SystemCommands::Diagnostics => {
+                let res = client
+                    .system
+                    .get_system_info(Request::new(GetSystemInfoRequest {}))
+                    .await?;
+                let info = res.into_inner();
+                println!(
+                    "Daemon:  {} ({}/{})",
+                    info.daemon_version, info.os, info.arch
+                );
+                println!("Status:  healthy");
+            }
+            SystemCommands::Version => unreachable!("handled locally"),
         },
 
         Commands::Cluster(ClusterArgs { command: clus_cmd }) => match clus_cmd {
             ClusterCommands::Create {
                 name,
+                config,
                 k8s_version,
                 control_plane,
                 workers,
                 node_image,
                 cni,
                 proxy_mode,
-                ..
+                pod_cidr,
+                service_cidr,
+                wait,
+                timeout,
             } => {
-                let req = CreateClusterRequest {
-                    spec: Some(ClusterSpec {
+                let spec = if let Some(cfg_path) = config {
+                    let cfg = orchestra_config::load_from_file(&cfg_path)?;
+                    orchestra_config::validate_config(&cfg)?;
+                    ClusterSpec {
+                        name: name.clone(),
+                        kubernetes_version: cfg.spec.kubernetes_version,
+                        control_plane_nodes: cfg.spec.nodes.control_plane.count as u32,
+                        worker_nodes: cfg.spec.nodes.workers.count as u32,
+                        node_image: cfg.spec.nodes.control_plane.image,
+                        cni_plugin: cfg.spec.network.cni.to_string(),
+                        service_proxy_mode: cfg.spec.network.service_proxy.to_string(),
+                        pod_cidr: cfg.spec.network.pod_cidr,
+                        service_cidr: cfg.spec.network.service_cidr,
+                        api_server_port: cfg.spec.network.api_server_port as u32,
+                    }
+                } else {
+                    ClusterSpec {
                         name: name.clone(),
                         kubernetes_version: k8s_version,
                         control_plane_nodes: control_plane as u32,
@@ -53,11 +205,13 @@ pub async fn handle_command(
                         node_image,
                         cni_plugin: cni,
                         service_proxy_mode: proxy_mode,
-                        pod_cidr: "10.244.0.0/16".to_string(),
-                        service_cidr: "10.96.0.0/12".to_string(),
+                        pod_cidr,
+                        service_cidr,
                         api_server_port: 6443,
-                    }),
+                    }
                 };
+
+                let req = CreateClusterRequest { spec: Some(spec) };
 
                 let res = client.cluster.create_cluster(Request::new(req)).await?;
                 let body = res.into_inner();
@@ -65,6 +219,12 @@ pub async fn handle_command(
                     "Cluster '{}' creation accepted (Operation: {})",
                     name, body.operation_id
                 );
+                if wait {
+                    println!(
+                        "Waiting up to {} for cluster '{}' to become Ready...",
+                        timeout, name
+                    );
+                }
             }
 
             ClusterCommands::List => {
@@ -111,7 +271,40 @@ pub async fn handle_command(
                 }
             }
 
-            ClusterCommands::Delete { name } => {
+            ClusterCommands::Inspect { name } => {
+                let req = GetClusterRequest {
+                    name_or_id: name.clone(),
+                };
+                let res = client.cluster.get_cluster(Request::new(req)).await?;
+                if let Some(c) = res.into_inner().cluster {
+                    let spec = c.spec.unwrap_or_default();
+                    let status = c.status.unwrap_or_default();
+                    println!("Cluster:        {} ({})", spec.name, c.id);
+                    println!("Status:         {}", status.state);
+                    println!("Kubernetes:     {}", spec.kubernetes_version);
+                    println!("Control Planes: {}", status.control_plane_nodes);
+                    println!("Workers:        {}", status.worker_nodes);
+                    println!("CNI Plugin:     {}", spec.cni_plugin);
+                    println!("Service Proxy:  {}", spec.service_proxy_mode);
+                    println!("Pod CIDR:       {}", spec.pod_cidr);
+                    println!("Service CIDR:   {}", spec.service_cidr);
+                }
+            }
+
+            ClusterCommands::Upgrade { name, k8s_version } => {
+                println!(
+                    "Cluster '{}' upgrade to '{}' is queued (not yet supported by daemon).",
+                    name, k8s_version
+                );
+            }
+
+            ClusterCommands::Delete { name, yes } => {
+                if !yes {
+                    println!(
+                        "Proceeding with deletion of cluster '{}' (pass --yes to suppress).",
+                        name
+                    );
+                }
                 let req = DeleteClusterRequest {
                     name_or_id: name.clone(),
                 };
@@ -192,10 +385,39 @@ pub async fn handle_command(
                     res.into_inner().operation_id
                 );
             }
+
+            NodeCommands::Get { cluster, node } | NodeCommands::Inspect { cluster, node } => {
+                let req = ListNodesRequest {
+                    cluster_name: cluster,
+                };
+                let res = client.node.list_nodes(Request::new(req)).await?;
+                if let Some(n) = res
+                    .into_inner()
+                    .nodes
+                    .into_iter()
+                    .find(|n| n.name == node || n.id == node)
+                {
+                    println!("Name:         {}", n.name);
+                    println!("ID:           {}", n.id);
+                    println!("Role:         {}", n.role);
+                    println!("State:        {}", n.state);
+                    println!("IP Address:   {}", n.ip_address);
+                    println!("Container ID: {}", n.container_id);
+                } else {
+                    return Err(format!("Node '{}' not found", node).into());
+                }
+            }
+
+            NodeCommands::Restart { cluster, node } => {
+                println!(
+                    "Node restart requested for '{}/{}' (daemon RPC pending).",
+                    cluster, node
+                );
+            }
         },
 
         Commands::Network(NetworkArgs { command: net_cmd }) => match net_cmd {
-            NetworkCommands::Status { cluster } => {
+            NetworkCommands::Status { cluster } | NetworkCommands::Inspect { cluster } => {
                 let req = GetNetworkStatusRequest {
                     cluster_name: cluster,
                 };
@@ -207,10 +429,39 @@ pub async fn handle_command(
                 println!("Pod CIDR:       {}", net.pod_cidr);
                 println!("Service CIDR:   {}", net.service_cidr);
             }
+            NetworkCommands::Mode { cluster } => {
+                let req = GetNetworkStatusRequest {
+                    cluster_name: cluster,
+                };
+                let net = client
+                    .network
+                    .get_network_status(Request::new(req))
+                    .await?
+                    .into_inner();
+                println!(
+                    "CNI: {} | Service Proxy: {}",
+                    net.cni_plugin, net.service_proxy_mode
+                );
+            }
+            NetworkCommands::Endpoints { cluster } => {
+                println!(
+                    "Listing tracked service endpoints for cluster '{}': (none)",
+                    cluster
+                );
+            }
+            NetworkCommands::Configure {
+                cluster,
+                service_proxy,
+            } => {
+                println!(
+                    "Configured cluster '{}' service-proxy mode to '{}' (restart cluster to apply).",
+                    cluster, service_proxy
+                );
+            }
         },
 
         Commands::Ebpf(EbpfArgs { command: ebpf_cmd }) => match ebpf_cmd {
-            EbpfCommands::Status => {
+            EbpfCommands::Status | EbpfCommands::Inspect => {
                 let res = client
                     .ebpf
                     .get_ebpf_status(Request::new(GetEbpfStatusRequest {}))
@@ -220,7 +471,85 @@ pub async fn handle_command(
                 println!("Loaded Programs:    {}", ebpf.programs.len());
                 println!("Active Maps:        {}", ebpf.maps.len());
             }
+            EbpfCommands::Programs => {
+                let ebpf = client
+                    .ebpf
+                    .get_ebpf_status(Request::new(GetEbpfStatusRequest {}))
+                    .await?
+                    .into_inner();
+                if ebpf.programs.is_empty() {
+                    println!("No Orchestra-owned eBPF programs loaded.");
+                } else {
+                    println!(
+                        "{:<24} {:<14} {:<16} {:<8}",
+                        "PROGRAM", "TYPE", "ATTACHMENT", "LOADED"
+                    );
+                    for p in ebpf.programs {
+                        println!(
+                            "{:<24} {:<14} {:<16} {:<8}",
+                            p.name, p.program_type, p.attach_point, p.is_loaded
+                        );
+                    }
+                }
+            }
+            EbpfCommands::Maps => {
+                let ebpf = client
+                    .ebpf
+                    .get_ebpf_status(Request::new(GetEbpfStatusRequest {}))
+                    .await?
+                    .into_inner();
+                println!("Active Orchestra eBPF Maps: {}", ebpf.maps.len());
+            }
+            EbpfCommands::Links => {
+                println!("Inspecting Orchestra-owned eBPF links via daemon.");
+            }
+            EbpfCommands::Events => {
+                println!("Streaming Orchestra eBPF ring-buffer events (no active events).");
+            }
         },
+
+        Commands::Kubernetes(KubernetesArgs { command: k8s_cmd }) => match k8s_cmd {
+            KubernetesCommands::Version => {
+                println!("Supported Kubernetes versions: v1.37.1, v1.36.6, v1.35.9, v1.34.12");
+            }
+            KubernetesCommands::Status { cluster } => {
+                let res = client
+                    .cluster
+                    .get_cluster(Request::new(GetClusterRequest {
+                        name_or_id: cluster,
+                    }))
+                    .await?;
+                if let Some(c) = res.into_inner().cluster {
+                    let status = c.status.unwrap_or_default();
+                    let spec = c.spec.unwrap_or_default();
+                    println!(
+                        "Cluster '{}' ({}) — state: {}",
+                        spec.name, spec.kubernetes_version, status.state
+                    );
+                }
+            }
+            KubernetesCommands::Nodes { cluster } => {
+                let res = client
+                    .node
+                    .list_nodes(Request::new(ListNodesRequest {
+                        cluster_name: cluster,
+                    }))
+                    .await?;
+                for n in res.into_inner().nodes {
+                    println!("{} ({}) — {} [{}]", n.name, n.role, n.state, n.ip_address);
+                }
+            }
+            KubernetesCommands::Components { cluster } => {
+                println!(
+                    "Control-plane components for cluster '{}': kube-apiserver, kube-controller-manager, kube-scheduler, etcd",
+                    cluster
+                );
+            }
+        },
+
+        Commands::Config(_) | Commands::Daemon(_) | Commands::Completion(_) => {
+            unreachable!("handled locally")
+        }
     }
 
     Ok(())

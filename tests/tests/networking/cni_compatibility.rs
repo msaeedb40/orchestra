@@ -14,13 +14,7 @@ fn test_cni_ebpf_compatibility_matrix() {
         .is_ok()
     );
 
-    // 2. Flannel + Orchestra eBPF: Valid
-    assert!(
-        CniCoordinator::validate_compatibility(CniPlugin::Flannel, ServiceProxyMode::Orchestra)
-            .is_ok()
-    );
-
-    // 3. Cilium + Orchestra eBPF: Conflict (Cilium uses native TC/XDP)
+    // 2. Cilium + Orchestra eBPF: Conflict (Cilium uses native TC/XDP)
     let cilium_conflict =
         CniCoordinator::validate_compatibility(CniPlugin::Cilium, ServiceProxyMode::Orchestra);
     assert!(cilium_conflict.is_err());
