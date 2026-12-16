@@ -27,6 +27,18 @@ orchestra cluster create dev --cni cilium --proxy-mode none
 
 > **Cilium note:** Cilium implements its own service load balancing via `kubeProxyReplacement=true`. Running Orchestra's eBPF proxy alongside Cilium would cause conflicting DNAT translations. `CniCoordinator` allows `proxy.mode = none` or `cni` when Cilium is selected and blocks `proxy.mode = orchestra` to prevent this.
 
+### Automated Helm CNI Installation
+
+Use [install-cni.sh](../../scripts/install-cni.sh) to install either Cilium or Calico (eBPF mode) via Helm with automatic control-plane IP detection and interactive `POD_CIDR` prompting (default `10.244.0.0/16`):
+
+```bash
+./scripts/install-cni.sh cilium
+# or
+./scripts/install-cni.sh calico
+```
+
+---
+
 ### Deploying Cilium 1.20.5 on Orchestra
 
 #### 1. Create the cluster with Cilium CNI

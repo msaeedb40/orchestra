@@ -216,6 +216,15 @@ spec:
 orchestra cluster create mycluster1 --config my-cluster.yaml
 ```
 
+```bash
+# Install CNI via Helm (cilium or calico)
+./scripts/install-cni.sh cilium
+
+# Delete a single cluster or all clusters
+orchestra cluster delete my-cluster --yes
+orchestra clusters delete --all --yes
+```
+
 See [Configuration Schema](../configuration/schema.md) for all fields.
 
 ---

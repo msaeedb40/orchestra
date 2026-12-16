@@ -9,7 +9,7 @@
 [![CI](https://github.com/msaeedb40/orchestra/actions/workflows/ci.yml/badge.svg)](https://github.com/msaeedb40/orchestra/actions/workflows/ci.yml)
 [![Tests](https://github.com/msaeedb40/orchestra/actions/workflows/test.yml/badge.svg)](https://github.com/msaeedb40/orchestra/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Rust](https://img.shields.io/badge/rust-1.85.0%2B-orange.svg)](https://www.rust-lang.org)
+[![Rust](https://img.shields.io/badge/rust-1.99.1%2B-orange.svg)](https://www.rust-lang.org)
 [![Kubernetes](https://img.shields.io/badge/k8s-v1.35--v1.37-326ce5.svg)](https://kubernetes.io)
 
 </div>
@@ -181,7 +181,30 @@ See [Configuration Schema Reference](docs/configuration/schema.md) for all field
 | CNI | Mode | Best For |
 |-----|------|----------|
 | `cilium` *(default)* | eBPF native | High-throughput native eBPF routing (`kubeProxyReplacement=true`, `--proxy-mode none` or `cni`) |
-| `calico` | BGP routing | Enterprise network policy (`--proxy-mode none`, `cni`, or `orchestra`) |
+| `calico` | BGP / eBPF | Enterprise network policy & eBPF (`--proxy-mode none`, `cni`, or `orchestra`) |
+
+Install the selected CNI onto a running cluster via Helm:
+
+```bash
+./scripts/install-cni.sh cilium   # or: ./scripts/install-cni.sh calico
+```
+
+---
+
+## Orchestra Mesh (Multi-Cluster Networking)
+
+Connect heterogeneous Cilium and Calico clusters independently over WireGuard tunnels and eBPF hooks:
+
+```bash
+orchestra mesh enable
+orchestra mesh init
+orchestra mesh join cluster-a
+orchestra mesh join cluster-b
+orchestra mesh status
+orchestra mesh services list
+orchestra mesh routes list
+orchestra mesh connectivity status
+```
 
 ---
 
