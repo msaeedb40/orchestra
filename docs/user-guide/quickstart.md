@@ -190,19 +190,25 @@ kind: Cluster
 metadata:
   name: my-cluster
 spec:
-  kubernetesVersion: v1.37.1
+  kubernetes_version: v1.37.1
   nodes:
-    controlPlane:
+    control_plane:
       count: 1
+      image: orchestra-node:1.37.1
     workers:
       count: 2
+      image: orchestra-node:1.37.1
   network:
     cni: cilium
-    podCidr: 10.244.0.0/16
-    serviceCidr: 10.96.0.0/12
-  proxy:
-    mode: none
+    service_proxy: none
+    pod_cidr: 10.244.0.0/16
+    service_cidr: 10.96.0.0/12
   ebpf:
+    enabled: true
+  observability:
+    enabled: true
+    log_level: info
+  security:
     enabled: true
 ```
 
@@ -221,7 +227,6 @@ See [Configuration Schema](../configuration/schema.md) for all fields.
 | `orchestra-node:1.37.1` | v1.37.1 |
 | `orchestra-node:1.36.6` | v1.36.6 |
 | `orchestra-node:1.35.9` | v1.35.9 |
-| `orchestra-node:1.34.12` | v1.34.12 |
 
 Build a specific version:
 

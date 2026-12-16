@@ -22,8 +22,8 @@ A clear and concise description of what you expected to happen.
 - Docker version (`docker version`):
 - Host OS & Kernel (`uname -a`):
 - Architecture (`x86_64` / `aarch64`):
-- Kubernetes version targeted (`v1.34` - `v1.37`):
-- CNI Plugin & Proxy Mode (`orchestranet` / `flannel` / `cilium`, `orchestra` / `cni`):
+- Kubernetes version targeted (`v1.35` - `v1.37`):
+- CNI Plugin & Proxy Mode (`cilium` / `calico`, `none` / `cni` / `orchestra`):
 
 ### Diagnostic Logs
 If applicable, run `orchestra system diagnostics` or provide relevant `orchestrad` logs:

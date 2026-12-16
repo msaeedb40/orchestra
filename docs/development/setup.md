@@ -173,7 +173,7 @@ This runs `cargo check` and `cargo test` inside the `ebpf/` workspace using the 
 ./scripts/build-node-images.sh 1.37.1
 ```
 
-Supported Kubernetes versions: `1.37.1`, `1.36.6`, `1.35.9`, `1.34.12`.
+Supported Kubernetes versions: `1.37.1`, `1.36.6`, `1.35.9`.
 
 ---
 
@@ -373,7 +373,6 @@ The entrypoint starts `containerd` with CRI enabled, which kubeadm and kubelet u
 | `orchestra-node:1.37.1` | v1.37.x | `images/orchestra-node-v1.37.1/Dockerfile` |
 | `orchestra-node:1.36.6` | v1.36.x | `images/orchestra-node-v1.36.6/Dockerfile` |
 | `orchestra-node:1.35.9` | v1.35.x | `images/orchestra-node-v1.35.9/Dockerfile` |
-| `orchestra-node:1.34.12` | v1.34.x | `images/orchestra-node-v1.34.12/Dockerfile` |
 
 Build a specific image:
 

@@ -10,7 +10,7 @@
 [![Tests](https://github.com/msaeedb40/orchestra/actions/workflows/test.yml/badge.svg)](https://github.com/msaeedb40/orchestra/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.85.0%2B-orange.svg)](https://www.rust-lang.org)
-[![Kubernetes](https://img.shields.io/badge/k8s-v1.34--v1.37-326ce5.svg)](https://kubernetes.io)
+[![Kubernetes](https://img.shields.io/badge/k8s-v1.35--v1.37-326ce5.svg)](https://kubernetes.io)
 
 </div>
 
@@ -25,8 +25,9 @@
 - **Rust-First Architecture**: Zero garbage collection, predictable memory safety, and high-concurrency async I/O via Tokio and Tonic.
 - **Cilium eBPF CNI (Default)**: Provisions clusters with `--skip-phases=addon/kube-proxy` and `kubeProxyReplacement=true` for native eBPF routing and socket-level service load balancing.
 - **In-Kernel eBPF Service Dataplane**: XDP and TC `clsact` hooks with 5-tuple connection-tracking and DNAT (compatible with Calico).
-- **Multi-Version Kubernetes Engine**: OCI node images with `containerd v2.4.3`, `runc`, `systemd`, and `kubeadm` across **v1.34 – v1.37**.
-- **CNI Flexibility**: Supports **Cilium** (default, `kubeProxyReplacement=true`) and **Calico** (`none`, `cni`, or `orchestra` eBPF proxy mode).
+- **Multi-Version Kubernetes Engine**: OCI node images with `containerd v2.4.3`, `runc`, `systemd`, and `kubeadm` across **v1.35 – v1.37**.
+- **CNI Flexibility**: Supports **Cilium** (default, `kubeProxyReplacement=true`) and **Calico** (`none`, `cni`, or `orchestra` eBPF proxy mode), with strict eBPF program ownership isolation.
+- **Orchestra Mesh (Multi-Cluster)**: Independent, CNI-agnostic WireGuard + eBPF multi-cluster networking connecting Cilium and Calico clusters with global service discovery (`<service>.<namespace>.mesh.local`).
 - **Dynamic Subnet Allocation**: Automatically selects the first available `/16` block in `172.16–172.31` — no manual subnet configuration needed.
 - **Hardened Container Security**: Seccomp-BPF profiles, cgroups v2 validation, namespace auditing, and gRPC RBAC.
 - **Observability Built-In**: Prometheus metrics, OpenTelemetry tracing, real-time event streaming, and JSON diagnostics.
@@ -59,7 +60,13 @@
                            ┌───────────────────────┐
                            │   orchestra-network   │
                            │ (Cilium/Calico + IPAM)│
-                           └───────────────────────┘
+                           └───────────┬───────────┘
+                                       │
+                                       ▼
+                           ┌───────────────────────┐
+                           │    orchestra-mesh     │
+                           │ (Multi-Cluster Mesh)  │
+                           └───────────┬───────────┘
                                        │
                                        ▼
                            ┌───────────────────────┐
@@ -139,24 +146,30 @@ kind: Cluster
 metadata:
   name: prod-cluster
 spec:
-  kubernetesVersion: v1.37.1
+  kubernetes_version: v1.37.1
   nodes:
-    controlPlane:
+    control_plane:
       count: 1
+      image: orchestra-node:1.37.1
     workers:
       count: 3
+      image: orchestra-node:1.37.1
   network:
     cni: cilium             # Cilium CNI with kubeProxyReplacement=true (default)
-    podCidr: 10.244.0.0/16
-    serviceCidr: 10.96.0.0/12
-  proxy:
-    mode: none              # kube-proxy skipped (--skip-phases=addon/kube-proxy)
+    service_proxy: none     # kube-proxy skipped (--skip-phases=addon/kube-proxy)
+    pod_cidr: 10.244.0.0/16
+    service_cidr: 10.96.0.0/12
   ebpf:
+    enabled: true
+  observability:
+    enabled: true
+    log_level: info
+  security:
     enabled: true
 ```
 
 ```bash
-orchestra cluster create --config prod-cluster.yaml
+orchestra cluster create prod-cluster --config prod-cluster.yaml
 ```
 
 See [Configuration Schema Reference](docs/configuration/schema.md) for all fields.
@@ -179,7 +192,6 @@ See [Configuration Schema Reference](docs/configuration/schema.md) for all field
 | `orchestra-node:1.37.1` | v1.37.1 |
 | `orchestra-node:1.36.6` | v1.36.6 |
 | `orchestra-node:1.35.9` | v1.35.9 |
-| `orchestra-node:1.34.12` | v1.34.12 |
 
 ```bash
 # Build all versions

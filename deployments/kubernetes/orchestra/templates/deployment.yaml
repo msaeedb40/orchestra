@@ -57,6 +57,11 @@ spec:
               containerPort: 9090
               protocol: TCP
             {{- end }}
+            {{- if .Values.mesh.enabled }}
+            - name: wireguard
+              containerPort: {{ .Values.mesh.wireguardPort }}
+              protocol: UDP
+            {{- end }}
           livenessProbe:
             {{- toYaml .Values.livenessProbe | nindent 12 }}
           readinessProbe:

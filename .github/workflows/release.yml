@@ -4,6 +4,13 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag to publish'
+        required: true
+        default: 'v1.1.0'
+        type: string
 
 permissions:
   contents: write
@@ -39,17 +46,19 @@ jobs:
       - name: Build release binaries
         run: |
           if [ "${{ matrix.target }}" = "x86_64-unknown-linux-gnu" ]; then
-            cargo build --release --target ${{ matrix.target }} -p orchestra-cli -p orchestra-daemon
+            cargo build --release --target ${{ matrix.target }} -p orchestra-cli -p orchestra-daemon -p orchestra-mesh
           else
-            cross build --release --target ${{ matrix.target }} -p orchestra-cli -p orchestra-daemon
+            cross build --release --target ${{ matrix.target }} -p orchestra-cli -p orchestra-daemon -p orchestra-mesh
           fi
 
       - name: Package archive
         run: |
-          ARCHIVE_NAME="orchestra-${{ github.ref_name }}-${{ matrix.target }}"
+          RELEASE_TAG="${{ inputs.release_tag || github.ref_name }}"
+          ARCHIVE_NAME="orchestra-${RELEASE_TAG}-${{ matrix.target }}"
           mkdir -p "${ARCHIVE_NAME}"
           cp target/${{ matrix.target }}/release/orchestra "${ARCHIVE_NAME}/"
           cp target/${{ matrix.target }}/release/orchestrad "${ARCHIVE_NAME}/"
+          cp target/${{ matrix.target }}/release/orchestra-mesh "${ARCHIVE_NAME}/"
           cp README.md LICENSE "${ARCHIVE_NAME}/"
           tar -czvf "${ARCHIVE_NAME}.tar.gz" "${ARCHIVE_NAME}"
           sha256sum "${ARCHIVE_NAME}.tar.gz" > "${ARCHIVE_NAME}.tar.gz.sha256"
@@ -57,6 +66,7 @@ jobs:
       - name: Upload Release Assets
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
           files: |
             orchestra-*.tar.gz
             orchestra-*.tar.gz.sha256

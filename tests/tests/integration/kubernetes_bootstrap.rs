@@ -7,7 +7,7 @@ use orchestra_kubernetes::{
 
 #[test]
 fn test_kubeadm_multi_version_matrix() {
-    let versions = ["v1.34.0", "v1.35.0", "v1.36.0", "v1.37.0"];
+    let versions = ["v1.35.0", "v1.36.0", "v1.37.0"];
     for version in versions {
         let mut spec = ClusterSpec::new(format!("cluster-{}", &version[1..]), version);
         spec.service_proxy_mode = ServiceProxyMode::Orchestra;

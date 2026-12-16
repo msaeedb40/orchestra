@@ -31,6 +31,12 @@ pub mod orchestra {
         }
     }
 
+    pub mod mesh {
+        pub mod v1 {
+            tonic::include_proto!("orchestra.mesh.v1");
+        }
+    }
+
     pub mod system {
         pub mod v1 {
             tonic::include_proto!("orchestra.system.v1");
@@ -41,6 +47,7 @@ pub mod orchestra {
 pub use orchestra::cluster::v1 as cluster;
 pub use orchestra::common::v1 as common;
 pub use orchestra::ebpf::v1 as ebpf;
+pub use orchestra::mesh::v1 as mesh;
 pub use orchestra::network::v1 as network;
 pub use orchestra::node::v1 as node;
 pub use orchestra::system::v1 as system;

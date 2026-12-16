@@ -195,6 +195,7 @@ if [[ $DO_BUILD -eq 1 ]]; then
     fi
 
     # Check if node image needs to be built
+
     if [ -n "${DOCKER_HOST:-}" ] && command -v docker &>/dev/null; then
         if ! docker image inspect "orchestra-node:${NODE_VERSION}" &>/dev/null; then
             info "Building node container image orchestra-node:${NODE_VERSION}..."
@@ -206,6 +207,10 @@ if [[ $DO_BUILD -eq 1 ]]; then
 
     success "Build completed successfully."
 fi
+
+
+
+
 
 # ── 5. Install ───────────────────────────────────────────────────────
 if [[ $DO_INSTALL -eq 1 ]]; then

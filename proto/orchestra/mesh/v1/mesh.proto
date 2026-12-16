@@ -1,0 +1,92 @@
+syntax = "proto3";
+
+package orchestra.mesh.v1;
+
+service MeshService {
+  rpc EnableMesh(EnableMeshRequest) returns (MeshOperationResponse);
+  rpc DisableMesh(DisableMeshRequest) returns (MeshOperationResponse);
+  rpc InitMesh(InitMeshRequest) returns (MeshOperationResponse);
+  rpc JoinCluster(JoinClusterRequest) returns (MeshOperationResponse);
+  rpc DeJoinCluster(DeJoinClusterRequest) returns (MeshOperationResponse);
+  rpc GetMeshStatus(GetMeshStatusRequest) returns (GetMeshStatusResponse);
+  rpc ListMeshServices(ListMeshServicesRequest) returns (ListMeshServicesResponse);
+  rpc ListMeshRoutes(ListMeshRoutesRequest) returns (ListMeshRoutesResponse);
+  rpc GetMeshConnectivity(GetMeshConnectivityRequest) returns (GetMeshConnectivityResponse);
+}
+
+message EnableMeshRequest {}
+message DisableMeshRequest {}
+message InitMeshRequest {}
+
+message JoinClusterRequest {
+  string cluster_name = 1;
+}
+
+message DeJoinClusterRequest {
+  string cluster_name = 1;
+}
+
+message MeshOperationResponse {
+  bool success = 1;
+  string message = 2;
+}
+
+message GetMeshStatusRequest {}
+
+message GetMeshStatusResponse {
+  bool enabled = 1;
+  bool initialized = 2;
+  uint32 cluster_count = 3;
+  uint32 service_count = 4;
+  uint32 tunnel_count = 5;
+  uint32 route_count = 6;
+  repeated MeshClusterSummary clusters = 7;
+}
+
+message MeshClusterSummary {
+  string name = 1;
+  string cni = 2;
+  string pod_cidr = 3;
+  string status = 4;
+}
+
+message ListMeshServicesRequest {}
+
+message MeshServiceInfo {
+  string name = 1;
+  string namespace = 2;
+  string fqdn = 3;
+  repeated string clusters = 4;
+  uint32 endpoint_count = 5;
+}
+
+message ListMeshServicesResponse {
+  repeated MeshServiceInfo services = 1;
+}
+
+message ListMeshRoutesRequest {}
+
+message MeshRouteInfo {
+  string source_cluster = 1;
+  string target_cluster = 2;
+  string destination_cidr = 3;
+  string next_hop = 4;
+  string cni_target = 5;
+}
+
+message ListMeshRoutesResponse {
+  repeated MeshRouteInfo routes = 1;
+}
+
+message GetMeshConnectivityRequest {}
+
+message MeshConnectivityInfo {
+  string source_cluster = 1;
+  string target_cluster = 2;
+  bool connected = 3;
+  uint32 rtt_ms = 4;
+}
+
+message GetMeshConnectivityResponse {
+  repeated MeshConnectivityInfo links = 1;
+}

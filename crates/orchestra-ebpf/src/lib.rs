@@ -8,7 +8,7 @@ pub mod programs;
 pub use links::{AttachedLink, LinkManager};
 pub use loader::EbpfLoader;
 pub use maps::BpfMapManager;
-pub use programs::{ProgramInfo, ProgramManager, ProgramType};
+pub use programs::{ProgramInfo, ProgramManager, ProgramOwner, ProgramType};
 
 use orchestra_core::error::EbpfError;
 use orchestra_ebpf_common::maps::{BackendValue, ServiceKey};
@@ -57,13 +57,14 @@ impl ServiceDataplane {
         EbpfLoader::check_kernel_compatibility()?;
 
         let mut progs = self.programs.write().unwrap();
-        progs.register(ProgramInfo {
+        progs.register_checked(ProgramInfo {
             name: format!("{bridge_name}_tc_ingress"),
             program_type: ProgramType::TcIngress,
             target_interface: bridge_name.to_string(),
+            owner: ProgramOwner::Orchestra,
             is_loaded: true,
             instructions: 256,
-        });
+        })?;
 
         self.links.attach(AttachedLink {
             id: format!("link_{bridge_name}_tc"),

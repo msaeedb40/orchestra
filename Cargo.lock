@@ -1101,7 +1101,7 @@ checksum = "d6790f58c7ff633d8771f42965289203411a5e5c68388703c06e14f24770b41e"
 
 [[package]]
 name = "orchestra-api"
-version = "0.1.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "orchestra-common",
@@ -1119,7 +1119,7 @@ dependencies = [
 
 [[package]]
 name = "orchestra-benchmarks"
-version = "0.1.0"
+version = "1.1.0"
 dependencies = [
  "criterion",
  "orchestra-common",
@@ -1139,7 +1139,7 @@ dependencies = [
 
 [[package]]
 name = "orchestra-cli"
-version = "0.1.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -1158,7 +1158,7 @@ dependencies = [
 
 [[package]]
 name = "orchestra-common"
-version = "0.1.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1175,7 +1175,7 @@ dependencies = [
 
 [[package]]
 name = "orchestra-config"
-version = "0.1.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "ipnet",
@@ -1191,7 +1191,7 @@ dependencies = [
 
 [[package]]
 name = "orchestra-core"
-version = "0.1.0"
+version = "1.1.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1206,7 +1206,7 @@ dependencies = [
 
 [[package]]
 name = "orchestra-daemon"
-version = "0.1.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1217,6 +1217,7 @@ dependencies = [
  "orchestra-core",
  "orchestra-ebpf",
  "orchestra-kubernetes",
+ "orchestra-mesh",
  "orchestra-network",
  "orchestra-observability",
  "orchestra-runtime",
@@ -1234,7 +1235,7 @@ dependencies = [
 
 [[package]]
 name = "orchestra-ebpf"
-version = "0.1.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1254,7 +1255,7 @@ version = "0.1.0"
 
 [[package]]
 name = "orchestra-integration-tests"
-version = "0.1.0"
+version = "1.1.0"
 dependencies = [
  "chrono",
  "orchestra-api",
@@ -1282,7 +1283,7 @@ dependencies = [
 
 [[package]]
 name = "orchestra-kubernetes"
-version = "0.1.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1298,8 +1299,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "orchestra-mesh"
+version = "1.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "ipnet",
+ "orchestra-common",
+ "orchestra-core",
+ "orchestra-ebpf",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "orchestra-network"
-version = "0.1.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1315,7 +1334,7 @@ dependencies = [
 
 [[package]]
 name = "orchestra-observability"
-version = "0.1.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1331,7 +1350,7 @@ dependencies = [
 
 [[package]]
 name = "orchestra-runtime"
-version = "0.1.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1349,7 +1368,7 @@ dependencies = [
 
 [[package]]
 name = "orchestra-security"
-version = "0.1.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1364,7 +1383,7 @@ dependencies = [
 
 [[package]]
 name = "orchestra-storage"
-version = "0.1.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "async-trait",

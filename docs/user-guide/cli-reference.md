@@ -22,6 +22,7 @@ Manages the full Kubernetes cluster lifecycle.
 | `orchestra cluster get <NAME>` | Detailed cluster status, node list, and API endpoint |
 | `orchestra cluster create <NAME> [OPTIONS]` | Provision a new cluster |
 | `orchestra cluster delete <NAME> [--yes]` | Delete all node containers and network resources |
+| `orchestra clusters delete --all [--yes]` | Delete all managed clusters, node containers, and networks |
 | `orchestra cluster start <NAME>` | Resume stopped node containers |
 | `orchestra cluster stop <NAME>` | Pause running node containers |
 | `orchestra cluster inspect <NAME>` | Full topology, network, eBPF, and health dump |
@@ -58,7 +59,8 @@ orchestra cluster create prod \
   --wait 
 
 # From YAML manifest
-orchestra cluster create mycluster2 --config  file.yaml
+
+ orchestra cluster create mycluster2 --config file.yaml
 
 # Delete without prompt
 orchestra cluster delete dev --yes
@@ -131,6 +133,24 @@ traffic_events   Tracepoint  Tracepoint    Loaded
 
 ---
 
+## `orchestra mesh`
+
+Manages Orchestra Mesh multi-cluster networking across heterogeneous Cilium and Calico clusters.
+
+| Command | Description |
+|---------|-------------|
+| `orchestra mesh enable` | Enable Orchestra Mesh |
+| `orchestra mesh init` | Initialize the Orchestra Mesh control plane |
+| `orchestra mesh join <CLUSTER>` | Join a cluster to Orchestra Mesh |
+| `orchestra mesh deJoin <CLUSTER>` | Remove a cluster from Orchestra Mesh (alias: `dejoin`) |
+| `orchestra mesh disable` | Disable Orchestra Mesh and tear down tunnels/routes |
+| `orchestra mesh status` | Inspect mesh status and participating clusters |
+| `orchestra mesh services list` | List global services (`<service>.<namespace>.mesh.local`) |
+| `orchestra mesh routes list` | List cross-cluster mesh routes |
+| `orchestra mesh connectivity status` | Inspect inter-cluster tunnel connectivity |
+
+---
+
 ## `orchestra kubernetes`
 
 ```bash
@@ -188,6 +208,8 @@ orchestra completion bash  >> ~/.bashrc
 orchestra completion zsh   >> ~/.zshrc
 orchestra completion fish  >> ~/.config/fish/completions/orchestra.fish
 ```
+kubectl config set-cluster $(kubectl config view --minify -o jsonpath='{.clusters[0].name}') --server=https://127.0.0.1:55000
+
 
 ---
 

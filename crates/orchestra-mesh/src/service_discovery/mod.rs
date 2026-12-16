@@ -1,0 +1,140 @@
+//! Global multi-cluster service discovery (<service>.<namespace>.mesh.local).
+
+use crate::error::MeshError;
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+use std::net::IpAddr;
+
+/// An endpoint backing a service inside a specific cluster.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MeshEndpoint {
+    pub cluster_name: String,
+    pub ip: IpAddr,
+    pub port: u16,
+    pub protocol: String,
+    pub healthy: bool,
+    pub weight: u16,
+}
+
+/// Service export declaration (aligned with Kubernetes Multi-Cluster Services API).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServiceExport {
+    pub cluster_name: String,
+    pub namespace: String,
+    pub service_name: String,
+}
+
+/// Service import declaration into a consumer cluster.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServiceImport {
+    pub consumer_cluster: String,
+    pub namespace: String,
+    pub service_name: String,
+    pub fqdn: String,
+}
+
+/// A logical global service spanning one or more clusters.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GlobalService {
+    pub name: String,
+    pub namespace: String,
+    pub fqdn: String,
+    pub endpoints: Vec<MeshEndpoint>,
+    pub exported_by: HashSet<String>,
+}
+
+impl GlobalService {
+    /// Formats the global mesh DNS name: `<service>.<namespace>.mesh.local`.
+    pub fn mesh_fqdn(service_name: &str, namespace: &str) -> String {
+        format!("{service_name}.{namespace}.mesh.local")
+    }
+}
+
+/// Global Service Registry for Orchestra Mesh.
+#[derive(Debug, Clone, Default)]
+pub struct ServiceDiscovery {
+    services: HashMap<String, GlobalService>,
+    imports: Vec<ServiceImport>,
+}
+
+impl ServiceDiscovery {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn key(namespace: &str, service_name: &str) -> String {
+        format!("{namespace}/{service_name}")
+    }
+
+    /// Exports a cluster's service and its endpoints into the global mesh registry.
+    pub fn export_service(
+        &mut self,
+        cluster_name: &str,
+        namespace: &str,
+        service_name: &str,
+        endpoints: Vec<MeshEndpoint>,
+    ) {
+        let key = Self::key(namespace, service_name);
+        let fqdn = GlobalService::mesh_fqdn(service_name, namespace);
+
+        let svc = self.services.entry(key).or_insert_with(|| GlobalService {
+            name: service_name.to_string(),
+            namespace: namespace.to_string(),
+            fqdn,
+            endpoints: Vec::new(),
+            exported_by: HashSet::new(),
+        });
+
+        svc.exported_by.insert(cluster_name.to_string());
+        svc.endpoints.retain(|ep| ep.cluster_name != cluster_name);
+        svc.endpoints.extend(endpoints);
+    }
+
+    /// Imports a global service into a consumer cluster.
+    pub fn import_service(
+        &mut self,
+        consumer_cluster: &str,
+        namespace: &str,
+        service_name: &str,
+    ) -> Result<ServiceImport, MeshError> {
+        let key = Self::key(namespace, service_name);
+        let svc = self
+            .services
+            .get(&key)
+            .ok_or_else(|| MeshError::ServiceNotFound(format!("{service_name}.{namespace}")))?;
+
+        let import = ServiceImport {
+            consumer_cluster: consumer_cluster.to_string(),
+            namespace: namespace.to_string(),
+            service_name: service_name.to_string(),
+            fqdn: svc.fqdn.clone(),
+        };
+        if !self.imports.contains(&import) {
+            self.imports.push(import.clone());
+        }
+        Ok(import)
+    }
+
+    /// Removes all endpoints and exports belonging to a departing cluster.
+    pub fn remove_cluster_services(&mut self, cluster_name: &str) {
+        self.services.retain(|_, svc| {
+            svc.exported_by.remove(cluster_name);
+            svc.endpoints.retain(|ep| ep.cluster_name != cluster_name);
+            !svc.exported_by.is_empty() || !svc.endpoints.is_empty()
+        });
+        self.imports
+            .retain(|imp| imp.consumer_cluster != cluster_name);
+    }
+
+    /// Looks up a global service by namespace and name.
+    pub fn get(&self, namespace: &str, service_name: &str) -> Option<&GlobalService> {
+        self.services.get(&Self::key(namespace, service_name))
+    }
+
+    /// Lists all registered global services sorted by FQDN.
+    pub fn list(&self) -> Vec<&GlobalService> {
+        let mut items: Vec<&GlobalService> = self.services.values().collect();
+        items.sort_by(|a, b| a.fqdn.cmp(&b.fqdn));
+        items
+    }
+}

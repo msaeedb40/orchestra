@@ -10,6 +10,7 @@ pub use client::OrchestraClient;
 pub use v1::cluster;
 pub use v1::common;
 pub use v1::ebpf;
+pub use v1::mesh;
 pub use v1::network;
 pub use v1::node;
 pub use v1::system;
@@ -23,6 +24,11 @@ pub use v1::common::*;
 pub use v1::ebpf::{
     ebpf_service_client::EbpfServiceClient,
     ebpf_service_server::{EbpfService, EbpfServiceServer},
+    *,
+};
+pub use v1::mesh::{
+    mesh_service_client::MeshServiceClient,
+    mesh_service_server::{MeshService, MeshServiceServer},
     *,
 };
 pub use v1::network::{

@@ -4,6 +4,11 @@ use crate::cli::*;
 use orchestra_api::OrchestraClient;
 use orchestra_api::cluster::*;
 use orchestra_api::ebpf::GetEbpfStatusRequest;
+use orchestra_api::mesh::{
+    DeJoinClusterRequest, DisableMeshRequest, EnableMeshRequest, GetMeshConnectivityRequest,
+    GetMeshStatusRequest, InitMeshRequest, JoinClusterRequest, ListMeshRoutesRequest,
+    ListMeshServicesRequest,
+};
 use orchestra_api::network::GetNetworkStatusRequest;
 use orchestra_api::node::*;
 use orchestra_api::system::*;
@@ -298,22 +303,62 @@ pub async fn handle_command(
                 );
             }
 
-            ClusterCommands::Delete { name, yes } => {
-                if !yes {
+            ClusterCommands::Delete { name, all, yes } => {
+                if all {
+                    let clusters = client
+                        .cluster
+                        .list_clusters(Request::new(ListClustersRequest {}))
+                        .await?
+                        .into_inner()
+                        .clusters;
+                    if clusters.is_empty() {
+                        println!("No clusters found to delete.");
+                    } else {
+                        if !yes {
+                            println!(
+                                "Proceeding with deletion of {} cluster(s) and all node containers (pass --yes to suppress).",
+                                clusters.len()
+                            );
+                        }
+                        for c in clusters {
+                            let cname = c
+                                .spec
+                                .as_ref()
+                                .map(|s| s.name.clone())
+                                .unwrap_or_else(|| c.id.clone());
+                            let res = client
+                                .cluster
+                                .delete_cluster(Request::new(DeleteClusterRequest {
+                                    name_or_id: c.id.clone(),
+                                }))
+                                .await?;
+                            println!(
+                                "Cluster '{}' deleted (Operation: {})",
+                                cname,
+                                res.into_inner().operation_id
+                            );
+                        }
+                    }
+                } else {
+                    let target = name.ok_or_else(|| {
+                        anyhow::anyhow!("Cluster name is required unless --all is specified")
+                    })?;
+                    if !yes {
+                        println!(
+                            "Proceeding with deletion of cluster '{}' (pass --yes to suppress).",
+                            target
+                        );
+                    }
+                    let req = DeleteClusterRequest {
+                        name_or_id: target.clone(),
+                    };
+                    let res = client.cluster.delete_cluster(Request::new(req)).await?;
                     println!(
-                        "Proceeding with deletion of cluster '{}' (pass --yes to suppress).",
-                        name
+                        "Cluster '{}' deleted (Operation: {})",
+                        target,
+                        res.into_inner().operation_id
                     );
                 }
-                let req = DeleteClusterRequest {
-                    name_or_id: name.clone(),
-                };
-                let res = client.cluster.delete_cluster(Request::new(req)).await?;
-                println!(
-                    "Cluster '{}' deleted (Operation: {})",
-                    name,
-                    res.into_inner().operation_id
-                );
             }
 
             ClusterCommands::Start { name } => {
@@ -510,7 +555,7 @@ pub async fn handle_command(
 
         Commands::Kubernetes(KubernetesArgs { command: k8s_cmd }) => match k8s_cmd {
             KubernetesCommands::Version => {
-                println!("Supported Kubernetes versions: v1.37.1, v1.36.6, v1.35.9, v1.34.12");
+                println!("Supported Kubernetes versions: v1.37.1, v1.36.6, v1.35.9");
             }
             KubernetesCommands::Status { cluster } => {
                 let res = client
@@ -544,6 +589,129 @@ pub async fn handle_command(
                     "Control-plane components for cluster '{}': kube-apiserver, kube-controller-manager, kube-scheduler, etcd",
                     cluster
                 );
+            }
+        },
+
+        Commands::Mesh(MeshArgs { command: mesh_cmd }) => match mesh_cmd {
+            MeshCommands::Enable => {
+                let res = client
+                    .mesh
+                    .enable_mesh(Request::new(EnableMeshRequest {}))
+                    .await?
+                    .into_inner();
+                println!("{}", res.message);
+            }
+            MeshCommands::Disable => {
+                let res = client
+                    .mesh
+                    .disable_mesh(Request::new(DisableMeshRequest {}))
+                    .await?
+                    .into_inner();
+                println!("{}", res.message);
+            }
+            MeshCommands::Init => {
+                let res = client
+                    .mesh
+                    .init_mesh(Request::new(InitMeshRequest {}))
+                    .await?
+                    .into_inner();
+                println!("{}", res.message);
+            }
+            MeshCommands::Join { cluster_name } => {
+                let res = client
+                    .mesh
+                    .join_cluster(Request::new(JoinClusterRequest { cluster_name }))
+                    .await?
+                    .into_inner();
+                println!("{}", res.message);
+            }
+            MeshCommands::DeJoin { cluster_name } => {
+                let res = client
+                    .mesh
+                    .de_join_cluster(Request::new(DeJoinClusterRequest { cluster_name }))
+                    .await?
+                    .into_inner();
+                println!("{}", res.message);
+            }
+            MeshCommands::Status => {
+                let st = client
+                    .mesh
+                    .get_mesh_status(Request::new(GetMeshStatusRequest {}))
+                    .await?
+                    .into_inner();
+                println!("Orchestra Mesh Status");
+                println!("  Enabled:     {}", st.enabled);
+                println!("  Initialized: {}", st.initialized);
+                println!("  Clusters:    {}", st.cluster_count);
+                println!("  Services:    {}", st.service_count);
+                println!("  Tunnels:     {}", st.tunnel_count);
+                println!("  Routes:      {}", st.route_count);
+                for c in st.clusters {
+                    println!("  - {} (cni={}, cidr={}, status={})", c.name, c.cni, c.pod_cidr, c.status);
+                }
+            }
+            MeshCommands::Services(MeshServicesArgs {
+                command: MeshServicesCommands::List,
+            }) => {
+                let res = client
+                    .mesh
+                    .list_mesh_services(Request::new(ListMeshServicesRequest {}))
+                    .await?
+                    .into_inner();
+                if res.services.is_empty() {
+                    println!("No global mesh services registered.");
+                } else {
+                    for s in res.services {
+                        println!(
+                            "{} (clusters: {}, endpoints: {})",
+                            s.fqdn,
+                            s.clusters.join(", "),
+                            s.endpoint_count
+                        );
+                    }
+                }
+            }
+            MeshCommands::Routes(MeshRoutesArgs {
+                command: MeshRoutesCommands::List,
+            }) => {
+                let res = client
+                    .mesh
+                    .list_mesh_routes(Request::new(ListMeshRoutesRequest {}))
+                    .await?
+                    .into_inner();
+                if res.routes.is_empty() {
+                    println!("No cross-cluster mesh routes configured.");
+                } else {
+                    for r in res.routes {
+                        println!(
+                            "{} -> {} ({}) via {} [cni={}]",
+                            r.source_cluster,
+                            r.target_cluster,
+                            r.destination_cidr,
+                            r.next_hop,
+                            r.cni_target
+                        );
+                    }
+                }
+            }
+            MeshCommands::Connectivity(MeshConnectivityArgs {
+                command: MeshConnectivityCommands::Status,
+            }) => {
+                let res = client
+                    .mesh
+                    .get_mesh_connectivity(Request::new(GetMeshConnectivityRequest {}))
+                    .await?
+                    .into_inner();
+                if res.links.is_empty() {
+                    println!("No active mesh connectivity links.");
+                } else {
+                    for l in res.links {
+                        println!(
+                            "{} <-> {}: connected={} (rtt={}ms)",
+                            l.source_cluster, l.target_cluster, l.connected, l.rtt_ms
+                        );
+                    }
+                }
             }
         },
 

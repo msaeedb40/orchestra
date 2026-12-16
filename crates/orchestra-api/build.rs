@@ -6,6 +6,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "../../proto/orchestra/node/v1/node.proto",
         "../../proto/orchestra/network/v1/network.proto",
         "../../proto/orchestra/ebpf/v1/ebpf.proto",
+        "../../proto/orchestra/mesh/v1/mesh.proto",
         "../../proto/orchestra/system/v1/system.proto",
     ];
 

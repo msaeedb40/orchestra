@@ -19,6 +19,7 @@ orchestra-runtime = { workspace = true }
 orchestra-kubernetes = { workspace = true }
 orchestra-network = { workspace = true }
 orchestra-ebpf = { workspace = true }
+orchestra-mesh = { workspace = true }
 orchestra-api = { workspace = true }
 orchestra-observability = { workspace = true }
 orchestra-security = { workspace = true }

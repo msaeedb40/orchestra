@@ -11,6 +11,8 @@ use orchestra_api::cluster::{
 };
 use orchestra_api::ebpf::ebpf_service_server::EbpfService;
 use orchestra_api::ebpf::*;
+use orchestra_api::mesh::mesh_service_server::MeshService;
+use orchestra_api::mesh::*;
 use orchestra_api::network::network_service_server::NetworkService;
 use orchestra_api::network::*;
 use orchestra_api::node::node_service_server::NodeService;
@@ -298,9 +300,58 @@ impl ClusterService for GrpcServer {
         let name_or_id = request.into_inner().name_or_id;
         let cluster = resolve_cluster(&self.state.db, &name_or_id).await?;
 
+        let nodes = list_nodes(&self.state.db, &cluster.id)
+            .await
+            .map_err(|e| Status::internal(e.to_string()))?;
+
+        for node in nodes {
+            if let Some(ref cid) = node.status.container_id {
+                let _ = self.state.runtime.stop_node(cid, 10).await;
+                if let Err(e) = self.state.runtime.delete_node(cid).await {
+                    tracing::warn!(
+                        cluster = %cluster.spec.name,
+                        node = %node.name,
+                        container_id = %cid,
+                        error = %e,
+                        "Failed to remove node container during cluster delete"
+                    );
+                }
+            } else if let Err(e) = self.state.runtime.delete_node(&node.name).await {
+                tracing::debug!(
+                    cluster = %cluster.spec.name,
+                    node = %node.name,
+                    error = %e,
+                    "No container removed by node name during cluster delete"
+                );
+            }
+        }
+
+        if let Err(e) = self
+            .state
+            .runtime
+            .network_manager()
+            .remove_cluster_network(&cluster.spec.name)
+            .await
+        {
+            tracing::warn!(
+                cluster = %cluster.spec.name,
+                error = %e,
+                "Failed to remove cluster Docker network during cluster delete"
+            );
+        }
+
         delete_cluster(&self.state.db, &cluster.id)
             .await
             .map_err(|e| Status::internal(e.to_string()))?;
+
+        if let Some(home) = std::env::var_os("HOME") {
+            let kubeconfig = std::path::PathBuf::from(home)
+                .join(".kube")
+                .join(format!("orchestra-{}.conf", cluster.spec.name));
+            if kubeconfig.exists() {
+                let _ = std::fs::remove_file(&kubeconfig);
+            }
+        }
 
         let _ = self.state.audit.log_action(
             "grpc-client",
@@ -573,6 +624,211 @@ impl EbpfService for GrpcServer {
             programs,
             maps: Vec::new(),
         }))
+    }
+}
+
+#[tonic::async_trait]
+impl MeshService for GrpcServer {
+    async fn enable_mesh(
+        &self,
+        _request: Request<EnableMeshRequest>,
+    ) -> Result<Response<MeshOperationResponse>, Status> {
+        let mut mesh = self.state.mesh.write().await;
+        mesh.enable();
+        Ok(Response::new(MeshOperationResponse {
+            success: true,
+            message: "Orchestra Mesh enabled".to_string(),
+        }))
+    }
+
+    async fn disable_mesh(
+        &self,
+        _request: Request<DisableMeshRequest>,
+    ) -> Result<Response<MeshOperationResponse>, Status> {
+        let mut mesh = self.state.mesh.write().await;
+        mesh.disable();
+        Ok(Response::new(MeshOperationResponse {
+            success: true,
+            message: "Orchestra Mesh disabled".to_string(),
+        }))
+    }
+
+    async fn init_mesh(
+        &self,
+        _request: Request<InitMeshRequest>,
+    ) -> Result<Response<MeshOperationResponse>, Status> {
+        let mut mesh = self.state.mesh.write().await;
+        mesh.init().map_err(|e| Status::failed_precondition(e.to_string()))?;
+        Ok(Response::new(MeshOperationResponse {
+            success: true,
+            message: "Orchestra Mesh initialized".to_string(),
+        }))
+    }
+
+    async fn join_cluster(
+        &self,
+        request: Request<JoinClusterRequest>,
+    ) -> Result<Response<MeshOperationResponse>, Status> {
+        let cluster_name = request.into_inner().cluster_name;
+        let cluster = resolve_cluster(&self.state.db, &cluster_name).await?;
+        let nodes = list_nodes(&self.state.db, &cluster.id)
+            .await
+            .map_err(|e| Status::internal(e.to_string()))?;
+
+        let gateway_ip = nodes
+            .iter()
+            .find_map(|n| n.status.internal_ip)
+            .unwrap_or(std::net::Ipv4Addr::LOCALHOST);
+
+        let pod_cidr = cluster
+            .spec
+            .pod_cidr
+            .parse()
+            .unwrap_or_else(|_| "10.244.0.0/16".parse().unwrap());
+        let service_cidr = cluster
+            .spec
+            .service_cidr
+            .parse()
+            .unwrap_or_else(|_| "10.96.0.0/12".parse().unwrap());
+
+        let mut mesh = self.state.mesh.write().await;
+        mesh.join_cluster(
+            &cluster.spec.name,
+            cluster.spec.cni_plugin,
+            pod_cidr,
+            service_cidr,
+            std::net::IpAddr::V4(gateway_ip),
+            51820,
+        )
+        .map_err(|e| Status::failed_precondition(e.to_string()))?;
+
+        let _ = self.state.audit.log_action(
+            "grpc-client",
+            "mesh.join",
+            &format!("cluster:{}", cluster.spec.name),
+            orchestra_security::AuditOutcome::Allowed,
+            serde_json::json!({"cni": format!("{:?}", cluster.spec.cni_plugin)}),
+        );
+
+        Ok(Response::new(MeshOperationResponse {
+            success: true,
+            message: format!("Cluster '{}' joined Orchestra Mesh", cluster.spec.name),
+        }))
+    }
+
+    async fn de_join_cluster(
+        &self,
+        request: Request<DeJoinClusterRequest>,
+    ) -> Result<Response<MeshOperationResponse>, Status> {
+        let cluster_name = request.into_inner().cluster_name;
+        let mut mesh = self.state.mesh.write().await;
+        mesh.dejoin_cluster(&cluster_name)
+            .map_err(|e| Status::not_found(e.to_string()))?;
+
+        let _ = self.state.audit.log_action(
+            "grpc-client",
+            "mesh.dejoin",
+            &format!("cluster:{cluster_name}"),
+            orchestra_security::AuditOutcome::Allowed,
+            serde_json::json!({}),
+        );
+
+        Ok(Response::new(MeshOperationResponse {
+            success: true,
+            message: format!("Cluster '{}' removed from Orchestra Mesh", cluster_name),
+        }))
+    }
+
+    async fn get_mesh_status(
+        &self,
+        _request: Request<GetMeshStatusRequest>,
+    ) -> Result<Response<GetMeshStatusResponse>, Status> {
+        let mesh = self.state.mesh.read().await;
+        let summary = mesh.status();
+        let clusters = mesh
+            .registry
+            .list()
+            .into_iter()
+            .map(|c| MeshClusterSummary {
+                name: c.name.clone(),
+                cni: format!("{:?}", c.cni).to_lowercase(),
+                pod_cidr: c.pod_cidr.to_string(),
+                status: c.status.to_string(),
+            })
+            .collect();
+
+        Ok(Response::new(GetMeshStatusResponse {
+            enabled: summary.enabled,
+            initialized: summary.initialized,
+            cluster_count: summary.cluster_count as u32,
+            service_count: summary.service_count as u32,
+            tunnel_count: summary.tunnel_count as u32,
+            route_count: summary.route_count as u32,
+            clusters,
+        }))
+    }
+
+    async fn list_mesh_services(
+        &self,
+        _request: Request<ListMeshServicesRequest>,
+    ) -> Result<Response<ListMeshServicesResponse>, Status> {
+        let mesh = self.state.mesh.read().await;
+        let services = mesh
+            .list_services()
+            .into_iter()
+            .map(|s| {
+                let mut clusters: Vec<String> = s.exported_by.iter().cloned().collect();
+                clusters.sort();
+                MeshServiceInfo {
+                    name: s.name.clone(),
+                    namespace: s.namespace.clone(),
+                    fqdn: s.fqdn.clone(),
+                    clusters,
+                    endpoint_count: s.endpoints.len() as u32,
+                }
+            })
+            .collect();
+
+        Ok(Response::new(ListMeshServicesResponse { services }))
+    }
+
+    async fn list_mesh_routes(
+        &self,
+        _request: Request<ListMeshRoutesRequest>,
+    ) -> Result<Response<ListMeshRoutesResponse>, Status> {
+        let mesh = self.state.mesh.read().await;
+        let routes = mesh
+            .list_routes()
+            .iter()
+            .map(|r| MeshRouteInfo {
+                source_cluster: r.source_cluster.clone(),
+                target_cluster: r.target_cluster.clone(),
+                destination_cidr: r.destination_cidr.to_string(),
+                next_hop: r.next_hop.to_string(),
+                cni_target: format!("{:?}", r.cni_target).to_lowercase(),
+            })
+            .collect();
+
+        Ok(Response::new(ListMeshRoutesResponse { routes }))
+    }
+
+    async fn get_mesh_connectivity(
+        &self,
+        _request: Request<GetMeshConnectivityRequest>,
+    ) -> Result<Response<GetMeshConnectivityResponse>, Status> {
+        let mesh = self.state.mesh.read().await;
+        let links = mesh
+            .list_connectivity()
+            .into_iter()
+            .map(|l| MeshConnectivityInfo {
+                source_cluster: l.source_cluster.clone(),
+                target_cluster: l.target_cluster.clone(),
+                connected: l.connected,
+                rtt_ms: l.rtt_ms,
+            })
+            .collect();
+
+        Ok(Response::new(GetMeshConnectivityResponse { links }))
     }
 }
 

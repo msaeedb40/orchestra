@@ -5,11 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-16
+
+### Added
+- **Orchestra Mesh (`orchestra-mesh`)**: Independent, CNI-agnostic, eBPF-coordinated multi-cluster networking system connecting heterogeneous Cilium and Calico clusters via WireGuard tunnels, global service discovery (`<service>.<namespace>.mesh.local`), SPIFFE-style identity/trust, cross-cluster access policies, and health-aware failover.
+- **Mesh gRPC & CLI (`orchestra mesh`)**: Added `MeshService` in `orchestra-api` / `orchestra-daemon` and CLI subcommands (`enable`, `init`, `join`, `deJoin`, `disable`, `status`, `services list`, `routes list`, `connectivity status`).
+- **Cluster Bulk Cleanup**: Added `orchestra clusters delete --all` and full Docker node container & network cleanup on `cluster delete`.
+- **CNI Ownership & Paths**: Added `ProgramOwner` (`Orchestra`, `Cilium`, `Calico`) protection in `orchestra-ebpf` and CNI path/mutual-exclusion rules in `orchestra-network`.
+- **Helm CNI Installer**: Added `scripts/install-cni.sh` supporting Cilium (`kubeProxyReplacement=true`) and Calico (`linuxDataplane=BPF`) with interactive `POD_CIDR` prompting (`10.244.0.0/16` default).
+
+### Changed
+- **Observability & Security**: Wired `MetricsRegistry` and `EventCollector` (`orchestra-observability`) into `orchestra-daemon` and expanded `orchestra-security` audit logging to mesh operations.
+- **Helm Chart (`deployments/kubernetes/orchestra`)**: Added `mesh`, `security`, and `observability` values, WireGuard UDP port exposure, and updated `NOTES.txt`.
+- **Documentation & CI**: Updated `docs/`, `README.md`, and `.github/` workflows/templates for `v1.1.0` and `orchestra-mesh`.
+
+### Removed
+- **Kubernetes v1.34**: Removed `orchestra-node-v1.34.12` image and all `1.34` references across the workspace, CI matrix (`build-images.yml`), scripts, tests, and docs (supported versions: `v1.35.9`, `v1.36.6`, `v1.37.1`).
+
 ## [0.1.0] - 2026-11-07
 
 ### Added
 - **Multi-Version Node Image Project (`images/orchestra-node`)**:
-  - Multi-stage Dockerfile packaging containerd, runc, systemd, crictl, kubeadm, kubelet, and kubectl for Kubernetes versions v1.34 through v1.37.
+  - Multi-stage Dockerfile packaging containerd, runc, systemd, crictl, kubeadm, kubelet, and kubectl for Kubernetes versions v1.35 through v1.37.
   - Custom init entrypoint (`entrypoint.sh`) and container healthcheck script (`healthcheck.sh`).
   - Automated build script (`scripts/build-node-images.sh`).
 - **Container Runtime Management (`orchestra-runtime`)**:
@@ -62,3 +79,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Comprehensive architectural specifications, user guides, CLI reference, and developer guides.
   - Systemd service unit and Docker Compose deployment manifests.
   - Developer operational helper scripts (`build.sh`, `test.sh`, `lint.sh`, `build-ebpf.sh`).
+
+
+
+  ## [1.1.0] - 2026-12-16
+
+  
+

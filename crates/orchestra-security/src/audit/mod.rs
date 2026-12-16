@@ -164,7 +164,7 @@ mod tests {
             "cluster.create",
             "cluster:c1",
             AuditOutcome::Allowed,
-            serde_json::json!({"version": "v1.34.0"}),
+            serde_json::json!({"version": "v1.35.0"}),
         );
 
         let _ = logger.log_action(

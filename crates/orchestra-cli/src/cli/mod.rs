@@ -38,6 +38,7 @@ pub enum OutputFormat {
 #[derive(Subcommand, Debug)]
 pub enum Commands {
     /// Manage Kubernetes clusters
+    #[command(visible_alias = "clusters")]
     Cluster(ClusterArgs),
 
     /// Manage Kubernetes nodes
@@ -48,6 +49,9 @@ pub enum Commands {
 
     /// Inspect and manage eBPF programs and maps
     Ebpf(EbpfArgs),
+
+    /// Manage Orchestra Mesh multi-cluster networking
+    Mesh(MeshArgs),
 
     /// Inspect Kubernetes cluster state and components
     Kubernetes(KubernetesArgs),
@@ -148,10 +152,15 @@ pub enum ClusterCommands {
         k8s_version: String,
     },
 
-    /// Delete a cluster
+    /// Delete a cluster (or all clusters with --all)
     Delete {
         /// Cluster name or ID
-        name: String,
+        #[arg(required_unless_present = "all")]
+        name: Option<String>,
+
+        /// Delete all clusters and their node containers
+        #[arg(long, default_value_t = false)]
+        all: bool,
 
         /// Skip confirmation prompt
         #[arg(short, long, default_value_t = false)]
@@ -429,6 +438,85 @@ pub enum CompletionCommands {
     Fish,
 }
 
+#[derive(Args, Debug)]
+pub struct MeshArgs {
+    #[command(subcommand)]
+    pub command: MeshCommands,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum MeshCommands {
+    /// Enable Orchestra Mesh
+    Enable,
+
+    /// Disable Orchestra Mesh
+    Disable,
+
+    /// Initialize Orchestra Mesh control plane
+    Init,
+
+    /// Join a cluster to Orchestra Mesh
+    Join {
+        /// Cluster name to join
+        cluster_name: String,
+    },
+
+    /// Remove a cluster from Orchestra Mesh
+    #[command(name = "deJoin", visible_alias = "dejoin")]
+    DeJoin {
+        /// Cluster name to remove
+        cluster_name: String,
+    },
+
+    /// Inspect Orchestra Mesh status
+    Status,
+
+    /// Inspect global mesh services
+    Services(MeshServicesArgs),
+
+    /// Inspect cross-cluster mesh routes
+    Routes(MeshRoutesArgs),
+
+    /// Inspect inter-cluster mesh connectivity
+    Connectivity(MeshConnectivityArgs),
+}
+
+#[derive(Args, Debug)]
+pub struct MeshServicesArgs {
+    #[command(subcommand)]
+    pub command: MeshServicesCommands,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum MeshServicesCommands {
+    /// List global mesh services
+    List,
+}
+
+#[derive(Args, Debug)]
+pub struct MeshRoutesArgs {
+    #[command(subcommand)]
+    pub command: MeshRoutesCommands,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum MeshRoutesCommands {
+    /// List cross-cluster mesh routes
+    List,
+}
+
+#[derive(Args, Debug)]
+pub struct MeshConnectivityArgs {
+    #[command(subcommand)]
+    pub command: MeshConnectivityCommands,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum MeshConnectivityCommands {
+    /// Show inter-cluster connectivity status
+    Status,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -487,6 +575,17 @@ mod tests {
                 .is_ok()
         );
         assert!(Cli::try_parse_from(["orchestra", "daemon", "status"]).is_ok());
+        assert!(Cli::try_parse_from(["orchestra", "clusters", "delete", "--all", "--yes"]).is_ok());
+        assert!(Cli::try_parse_from(["orchestra", "mesh", "enable"]).is_ok());
+        assert!(Cli::try_parse_from(["orchestra", "mesh", "init"]).is_ok());
+        assert!(Cli::try_parse_from(["orchestra", "mesh", "join", "cluster-a"]).is_ok());
+        assert!(Cli::try_parse_from(["orchestra", "mesh", "deJoin", "cluster-a"]).is_ok());
+        assert!(Cli::try_parse_from(["orchestra", "mesh", "dejoin", "cluster-a"]).is_ok());
+        assert!(Cli::try_parse_from(["orchestra", "mesh", "disable"]).is_ok());
+        assert!(Cli::try_parse_from(["orchestra", "mesh", "status"]).is_ok());
+        assert!(Cli::try_parse_from(["orchestra", "mesh", "services", "list"]).is_ok());
+        assert!(Cli::try_parse_from(["orchestra", "mesh", "routes", "list"]).is_ok());
+        assert!(Cli::try_parse_from(["orchestra", "mesh", "connectivity", "status"]).is_ok());
         assert!(Cli::try_parse_from(["orchestra", "system", "health"]).is_ok());
         assert!(Cli::try_parse_from(["orchestra", "completion", "bash"]).is_ok());
     }

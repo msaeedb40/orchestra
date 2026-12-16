@@ -13,33 +13,32 @@ metadata:
     environment: production
     owner: devops-team
 spec:
-  kubernetesVersion: v1.37.1
+  kubernetes_version: v1.37.1
   nodes:
-    controlPlane:
+    control_plane:
       count: 3
       image: orchestra-node:1.37.1
-      portMappings:
-        - hostPort: 6443
-          containerPort: 6443
+      port_mappings:
+        - host_port: 6443
+          container_port: 6443
           protocol: TCP
     workers:
       count: 5
       image: orchestra-node:1.37.1
   network:
     mode: bridge
-    bridgeName: orch-br0
+    bridge_name: orch-br0
     cni: cilium
-    podCidr: 10.244.0.0/16
-    serviceCidr: 10.96.0.0/12
-  proxy:
-    mode: none
+    service_proxy: none
+    pod_cidr: 10.244.0.0/16
+    service_cidr: 10.96.0.0/12
   ebpf:
     enabled: true
-    bpfFsPath: /sys/fs/bpf
-    packetSamplingRate: 100
+    bpf_fs_path: /sys/fs/bpf
+    packet_sampling_rate: 100
   observability:
     enabled: true
-    logLevel: info
+    log_level: info
   security:
     enabled: true
 ```
@@ -91,7 +90,7 @@ enabled = true
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `kubernetesVersion` | String | latest stable | Kubernetes version (`v1.34.x` – `v1.37.x`) |
+| `kubernetesVersion` | String | latest stable | Kubernetes version (`v1.35.x` – `v1.37.x`) |
 
 ### `spec.nodes.controlPlane`
 
@@ -143,7 +142,7 @@ enabled = true
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `enabled` | Boolean | `false` | Enable Prometheus metrics and OpenTelemetry tracing |
-| `logLevel` | String | `info` | Log filter (e.g. `info`, `debug`, `info,orchestra_daemon=debug`) |
+| `log_level` | String | `info` | Log filter (e.g. `info`, `debug`, `info,orchestra_daemon=debug`) |
 
 ### `spec.security`
 
@@ -160,7 +159,7 @@ The daemon validates all manifests before provisioning. Key rules:
 1. **`cni`** only allows `cilium` or `calico` (`kube-proxy` is always skipped via `--skip-phases=addon/kube-proxy`).
 2. **`proxy.mode = orchestra`** is blocked when `cni = cilium` (use `none` or `cni` with `kubeProxyReplacement=true`).
 3. **`controlPlane.count`** must be `1` or `3` (single or HA quorum).
-4. **`kubernetesVersion`** must match a supported node image: `v1.34.x`, `v1.35.x`, `v1.36.x`, or `v1.37.x`.
+4. **`kubernetesVersion`** must match a supported node image: `v1.35.x`, `v1.36.x`, or `v1.37.x`.
 5. **`name`** must be a valid RFC 1123 DNS label (lowercase, alphanumeric, hyphens).
 
 ---

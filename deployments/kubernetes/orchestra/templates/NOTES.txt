@@ -25,7 +25,8 @@ Docker mode:     {{ .Values.docker.mode }}
    orchestra cluster create dev \
      --control-plane 1 \
      --workers 2 \
-     --cni orchestranet
+     --cni cilium \
+     --proxy-mode none
 
 5. Watch cluster status:
 

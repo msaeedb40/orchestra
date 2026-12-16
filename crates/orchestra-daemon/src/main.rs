@@ -3,6 +3,7 @@
 use clap::Parser;
 use orchestra_api::cluster::cluster_service_server::ClusterServiceServer;
 use orchestra_api::ebpf::ebpf_service_server::EbpfServiceServer;
+use orchestra_api::mesh::mesh_service_server::MeshServiceServer;
 use orchestra_api::network::network_service_server::NetworkServiceServer;
 use orchestra_api::node::node_service_server::NodeServiceServer;
 use orchestra_api::system::system_service_server::SystemServiceServer;
@@ -55,7 +56,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .add_service(ClusterServiceServer::new(grpc.clone()))
         .add_service(NodeServiceServer::new(grpc.clone()))
         .add_service(NetworkServiceServer::new(grpc.clone()))
-        .add_service(EbpfServiceServer::new(grpc))
+        .add_service(EbpfServiceServer::new(grpc.clone()))
+        .add_service(MeshServiceServer::new(grpc))
         .serve(args.listen_addr)
         .await?;
 

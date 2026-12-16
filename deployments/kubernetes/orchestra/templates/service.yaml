@@ -20,4 +20,10 @@ spec:
       targetPort: metrics
       protocol: TCP
     {{- end }}
+    {{- if .Values.mesh.enabled }}
+    - name: wireguard
+      port: {{ .Values.mesh.wireguardPort }}
+      targetPort: wireguard
+      protocol: UDP
+    {{- end }}
 

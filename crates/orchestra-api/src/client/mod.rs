@@ -2,6 +2,7 @@
 
 use crate::v1::cluster::cluster_service_client::ClusterServiceClient;
 use crate::v1::ebpf::ebpf_service_client::EbpfServiceClient;
+use crate::v1::mesh::mesh_service_client::MeshServiceClient;
 use crate::v1::network::network_service_client::NetworkServiceClient;
 use crate::v1::node::node_service_client::NodeServiceClient;
 use crate::v1::system::system_service_client::SystemServiceClient;
@@ -14,6 +15,7 @@ pub struct OrchestraClient {
     pub node: NodeServiceClient<Channel>,
     pub network: NetworkServiceClient<Channel>,
     pub ebpf: EbpfServiceClient<Channel>,
+    pub mesh: MeshServiceClient<Channel>,
     pub system: SystemServiceClient<Channel>,
 }
 
@@ -36,6 +38,7 @@ impl OrchestraClient {
             node: NodeServiceClient::new(channel.clone()),
             network: NetworkServiceClient::new(channel.clone()),
             ebpf: EbpfServiceClient::new(channel.clone()),
+            mesh: MeshServiceClient::new(channel.clone()),
             system: SystemServiceClient::new(channel),
         }
     }

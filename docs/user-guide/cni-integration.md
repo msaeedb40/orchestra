@@ -49,6 +49,7 @@ Orchestra runs `kubeadm init --skip-phases=addon/kube-proxy`, so `kube-proxy` is
 **Option A — Cilium CLI:**
 
 ```bash
+
 cilium install --version 1.20.5 \
   --set kubeProxyReplacement=true \
   --set k8sServiceHost=172.25.0.2  \
@@ -114,6 +115,25 @@ See [eBPF Dataplane](../architecture/ebpf-dataplane.md) for the full architectur
 |-----|:------:|:-----------:|:-----------------:|
 | `cilium` | ✅ (`kubeProxyReplacement=true`) | ✅ (`kubeProxyReplacement=true`) | ❌ Conflict |
 | `calico` | ✅ | ✅ Calico eBPF mode | ✅ |
+
+### CNI Paths & Mutual Exclusion
+
+Only one primary CNI can be active per cluster (`CniCoordinator::validate_single_primary_cni`):
+
+| CNI Provider | CNI Configuration Directory | CNI Binaries Directory |
+|---|---|---|
+| **Cilium (default)** | `/etc/cni/net.d/` | `/opt/cni/bin/` |
+| **Calico (alternative)** | `/etc/calico-cni/net.d/` | `/opt/calic-cni/bin/` |
+
+---
+
+## Orchestra Mesh (Multi-Cluster Networking)
+
+Orchestra Mesh connects multiple Kubernetes clusters into one coordinated multi-cluster network **independently of Cilium Cluster Mesh and Calico's native mesh**:
+
+- Clusters using **Cilium** and clusters using **Calico** communicate seamlessly over WireGuard tunnels managed by `orchestra-mesh`.
+- Local Pod networking, IPAM, and local service LB remain owned by the cluster's CNI.
+- Global services are exposed as `<service>.<namespace>.mesh.local` with local-cluster preference, health-aware endpoint selection, and cross-cluster failover.
 
 ---
 

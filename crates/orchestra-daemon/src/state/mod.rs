@@ -1,7 +1,11 @@
 //! Shared daemon application state and dependencies.
 
 use orchestra_ebpf::ServiceDataplane;
+use orchestra_mesh::MeshControlPlane;
+use orchestra_observability::{EventCollector, MetricsRegistry};
 use orchestra_runtime::{DockerClient, DockerRuntimeProvider};
+use std::sync::Arc;
+use tokio::sync::RwLock;
 use orchestra_security::{
     AuditLogger, IsolationChecker, RbacEnforcer, SecurityPolicy, TokenManager,
 };
@@ -13,6 +17,9 @@ pub struct DaemonState {
     pub db: Database,
     pub runtime: DockerRuntimeProvider,
     pub dataplane: ServiceDataplane,
+    pub mesh: Arc<RwLock<MeshControlPlane>>,
+    pub metrics: MetricsRegistry,
+    pub events: EventCollector,
     pub security_policy: SecurityPolicy,
     pub rbac: RbacEnforcer,
     pub tokens: TokenManager,
@@ -27,6 +34,9 @@ impl DaemonState {
             db,
             runtime,
             dataplane: ServiceDataplane::new(),
+            mesh: Arc::new(RwLock::new(MeshControlPlane::new())),
+            metrics: MetricsRegistry::new(),
+            events: EventCollector::new(1024),
             security_policy: SecurityPolicy::default(),
             rbac: RbacEnforcer::default(),
             tokens: TokenManager::new(),
@@ -49,6 +59,9 @@ impl DaemonState {
             db,
             runtime,
             dataplane: ServiceDataplane::new(),
+            mesh: Arc::new(RwLock::new(MeshControlPlane::new())),
+            metrics: MetricsRegistry::new(),
+            events: EventCollector::new(1024),
             security_policy,
             rbac,
             tokens,

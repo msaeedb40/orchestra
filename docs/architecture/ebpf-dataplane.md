@@ -50,3 +50,10 @@ Shared between `#![no_std]` kernel programs and userspace Rust:
 
 When running with Cilium (`kubeProxyReplacement=true`), `CniCoordinator` detects potential hook conflicts and blocks `proxy.mode = orchestra` (requiring `none` or `cni`) to prevent dual NAT translations.
 
+## eBPF Program Ownership
+
+`ProgramManager` tracks explicit ownership (`Orchestra`, `Cilium`, `Calico`) for every registered eBPF program:
+
+- Orchestra never overwrites or detaches eBPF programs owned by Cilium or Calico.
+- `orchestra-mesh` attaches its own `Orchestra`-owned TC hooks on mesh tunnel interfaces while leaving local CNI dataplanes untouched.
+

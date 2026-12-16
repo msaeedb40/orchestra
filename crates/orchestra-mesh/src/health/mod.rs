@@ -1,0 +1,83 @@
+//! Health monitoring for mesh clusters, nodes, and service endpoints.
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+/// Health status of a mesh cluster or endpoint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum HealthState {
+    Healthy,
+    Degraded,
+    Unhealthy,
+    #[default]
+    Unknown,
+}
+
+impl std::fmt::Display for HealthState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Healthy => write!(f, "healthy"),
+            Self::Degraded => write!(f, "degraded"),
+            Self::Unhealthy => write!(f, "unhealthy"),
+            Self::Unknown => write!(f, "unknown"),
+        }
+    }
+}
+
+/// Recorded health probe result for a cluster.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ClusterHealth {
+    pub cluster_name: String,
+    pub state: HealthState,
+    pub latency_ms: u32,
+    pub last_checked: DateTime<Utc>,
+}
+
+/// Tracks cluster and endpoint health across the mesh.
+#[derive(Debug, Clone, Default)]
+pub struct HealthManager {
+    clusters: HashMap<String, ClusterHealth>,
+}
+
+impl HealthManager {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Records a health probe result for a cluster.
+    pub fn record_cluster_health(
+        &mut self,
+        cluster_name: &str,
+        state: HealthState,
+        latency_ms: u32,
+    ) {
+        self.clusters.insert(
+            cluster_name.to_string(),
+            ClusterHealth {
+                cluster_name: cluster_name.to_string(),
+                state,
+                latency_ms,
+                last_checked: Utc::now(),
+            },
+        );
+    }
+
+    /// Removes health state for a cluster leaving the mesh.
+    pub fn remove_cluster(&mut self, cluster_name: &str) {
+        self.clusters.remove(cluster_name);
+    }
+
+    /// Returns whether a cluster is currently routable (Healthy or Degraded).
+    pub fn is_cluster_available(&self, cluster_name: &str) -> bool {
+        self.clusters
+            .get(cluster_name)
+            .map(|h| matches!(h.state, HealthState::Healthy | HealthState::Degraded))
+            .unwrap_or(false)
+    }
+
+    /// Returns the health record for a cluster.
+    pub fn get_cluster_health(&self, cluster_name: &str) -> Option<&ClusterHealth> {
+        self.clusters.get(cluster_name)
+    }
+}

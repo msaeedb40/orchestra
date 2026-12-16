@@ -1,0 +1,24 @@
+[package]
+name = "orchestra-mesh"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+tokio = { workspace = true }
+async-trait = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+ipnet = { workspace = true }
+orchestra-common = { workspace = true }
+orchestra-core = { workspace = true }
+orchestra-ebpf = { workspace = true }

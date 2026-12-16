@@ -2,7 +2,7 @@
 
 use orchestra_ebpf::links::{AttachedLink, LinkManager};
 use orchestra_ebpf::loader::EbpfLoader;
-use orchestra_ebpf::programs::{ProgramInfo, ProgramManager, ProgramType};
+use orchestra_ebpf::programs::{ProgramInfo, ProgramManager, ProgramOwner, ProgramType};
 
 #[test]
 fn test_program_manager_and_link_attachment() {
@@ -13,6 +13,7 @@ fn test_program_manager_and_link_attachment() {
         name: "xdp_service_ingress".to_string(),
         program_type: ProgramType::Xdp,
         target_interface: "eth0".to_string(),
+        owner: ProgramOwner::Orchestra,
         is_loaded: true,
         instructions: 120,
     });
@@ -20,6 +21,7 @@ fn test_program_manager_and_link_attachment() {
         name: "tc_service_ingress".to_string(),
         program_type: ProgramType::TcIngress,
         target_interface: "eth0".to_string(),
+        owner: ProgramOwner::Orchestra,
         is_loaded: true,
         instructions: 250,
     });
