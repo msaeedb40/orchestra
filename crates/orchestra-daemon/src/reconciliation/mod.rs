@@ -336,13 +336,12 @@ async fn reconcile_bootstrapping(
             {
                 warn!(cluster = %cluster.spec.name, error = %e, "Failed to apply CNI manifest");
             }
-        } else if cluster.spec.cni_plugin == orchestra_core::network::CniPlugin::Cilium {
-            if let Err(e) = bootstrapper
+        } else if cluster.spec.cni_plugin == orchestra_core::network::CniPlugin::Cilium
+            && let Err(e) = bootstrapper
                 .install_cilium(cp_container_id, &cluster.spec, &cp_ip.to_string())
                 .await
-            {
-                warn!(cluster = %cluster.spec.name, error = %e, "Failed to install Cilium");
-            }
+        {
+            warn!(cluster = %cluster.spec.name, error = %e, "Failed to install Cilium");
         }
 
         // Attach Orchestra eBPF service dataplane when proxy mode is Orchestra

@@ -152,10 +152,10 @@ impl RbacEnforcer {
         }
 
         for role in &auth.roles {
-            if let Some(perms) = self.role_permissions.get(role) {
-                if perms.contains(&required) {
-                    return Ok(());
-                }
+            if let Some(perms) = self.role_permissions.get(role)
+                && perms.contains(&required)
+            {
+                return Ok(());
             }
         }
 

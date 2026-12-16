@@ -28,18 +28,16 @@ impl NetworkManager {
 
         let mut used = std::collections::HashSet::new();
         for net in networks {
-            if let Some(ipam) = net.ipam {
-                if let Some(configs) = ipam.config {
-                    for cfg in configs {
-                        if let Some(subnet) = cfg.subnet {
-                            if let Some(rest) = subnet.strip_prefix("172.") {
-                                if let Some(octet_str) = rest.split('.').next() {
-                                    if let Ok(octet) = octet_str.parse::<u8>() {
-                                        used.insert(octet);
-                                    }
-                                }
-                            }
-                        }
+            if let Some(ipam) = net.ipam
+                && let Some(configs) = ipam.config
+            {
+                for cfg in configs {
+                    if let Some(subnet) = cfg.subnet
+                        && let Some(rest) = subnet.strip_prefix("172.")
+                        && let Some(octet_str) = rest.split('.').next()
+                        && let Ok(octet) = octet_str.parse::<u8>()
+                    {
+                        used.insert(octet);
                     }
                 }
             }

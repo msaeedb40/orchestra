@@ -145,22 +145,22 @@ impl RuntimeProvider for DockerRuntimeProvider {
             .and_then(|ip| Ipv4Addr::from_str(&ip).ok());
 
         let mut port_mappings = Vec::new();
-        if let Some(settings) = &info.network_settings {
-            if let Some(ports) = &settings.ports {
-                for (container_spec, host_bindings) in ports {
-                    if let Some(bindings) = host_bindings {
-                        let c_port = container_spec
-                            .split('/')
-                            .next()
-                            .and_then(|p| p.parse::<u16>().ok())
-                            .unwrap_or(0);
+        if let Some(settings) = &info.network_settings
+            && let Some(ports) = &settings.ports
+        {
+            for (container_spec, host_bindings) in ports {
+                if let Some(bindings) = host_bindings {
+                    let c_port = container_spec
+                        .split('/')
+                        .next()
+                        .and_then(|p| p.parse::<u16>().ok())
+                        .unwrap_or(0);
 
-                        for binding in bindings {
-                            if let Some(h_port_str) = &binding.host_port {
-                                if let Ok(h_port) = h_port_str.parse::<u16>() {
-                                    port_mappings.push((c_port, h_port));
-                                }
-                            }
+                    for binding in bindings {
+                        if let Some(h_port_str) = &binding.host_port
+                            && let Ok(h_port) = h_port_str.parse::<u16>()
+                        {
+                            port_mappings.push((c_port, h_port));
                         }
                     }
                 }

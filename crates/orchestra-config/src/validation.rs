@@ -51,7 +51,7 @@ pub fn validate_config(config: &OrchestraConfig) -> Result<(), ConfigError> {
             "Control plane count must be at least 1".to_string(),
         ));
     }
-    if cp_count > 1 && cp_count % 2 == 0 {
+    if cp_count > 1 && cp_count.is_multiple_of(2) {
         return Err(ConfigError::ValidationError(format!(
             "High-availability control plane count should be an odd number (3, 5, etc.) for etcd quorum, got {}",
             cp_count

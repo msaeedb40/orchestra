@@ -79,11 +79,11 @@ pub fn load_config(
         .map(PathBuf::from)
         .or_else(find_default_config_path);
 
-    if let Some(path) = target_file {
-        if path.exists() {
-            let file_config = load_from_file(&path)?;
-            merge_config(&mut config, file_config);
-        }
+    if let Some(path) = target_file
+        && path.exists()
+    {
+        let file_config = load_from_file(&path)?;
+        merge_config(&mut config, file_config);
     }
 
     // 3. Layer from environment variables
@@ -125,15 +125,15 @@ fn apply_env_overrides(config: &mut OrchestraConfig) {
     if let Ok(k8s) = std::env::var("ORCHESTRA_K8S_VERSION") {
         config.spec.kubernetes_version = k8s;
     }
-    if let Ok(cp) = std::env::var("ORCHESTRA_CP_COUNT") {
-        if let Ok(n) = cp.parse() {
-            config.spec.nodes.control_plane.count = n;
-        }
+    if let Ok(cp) = std::env::var("ORCHESTRA_CP_COUNT")
+        && let Ok(n) = cp.parse()
+    {
+        config.spec.nodes.control_plane.count = n;
     }
-    if let Ok(workers) = std::env::var("ORCHESTRA_WORKER_COUNT") {
-        if let Ok(n) = workers.parse() {
-            config.spec.nodes.workers.count = n;
-        }
+    if let Ok(workers) = std::env::var("ORCHESTRA_WORKER_COUNT")
+        && let Ok(n) = workers.parse()
+    {
+        config.spec.nodes.workers.count = n;
     }
     if let Ok(log_level) = std::env::var("ORCHESTRA_LOG_LEVEL") {
         config.spec.observability.log_level = log_level;

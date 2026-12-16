@@ -173,10 +173,10 @@ impl Operation {
     /// Advances to the next stage and updates progress percentage.
     pub fn advance_to_stage(&mut self, stage_idx: usize) {
         if stage_idx < self.stages.len() {
-            if let Some(prev_idx) = self.current_stage_index {
-                if prev_idx < self.stages.len() {
-                    self.stages[prev_idx].complete();
-                }
+            if let Some(prev_idx) = self.current_stage_index
+                && prev_idx < self.stages.len()
+            {
+                self.stages[prev_idx].complete();
             }
             self.current_stage_index = Some(stage_idx);
             self.stages[stage_idx].start();
@@ -188,10 +188,10 @@ impl Operation {
 
     /// Marks the entire operation as completed.
     pub fn mark_completed(&mut self) {
-        if let Some(idx) = self.current_stage_index {
-            if idx < self.stages.len() {
-                self.stages[idx].complete();
-            }
+        if let Some(idx) = self.current_stage_index
+            && idx < self.stages.len()
+        {
+            self.stages[idx].complete();
         }
         self.status = OperationStatus::Completed;
         self.progress_percent = 100;
@@ -201,10 +201,10 @@ impl Operation {
     /// Marks the operation as failed.
     pub fn mark_failed(&mut self, error: impl Into<String>) {
         let err_str = error.into();
-        if let Some(idx) = self.current_stage_index {
-            if idx < self.stages.len() {
-                self.stages[idx].fail(&err_str);
-            }
+        if let Some(idx) = self.current_stage_index
+            && idx < self.stages.len()
+        {
+            self.stages[idx].fail(&err_str);
         }
         self.status = OperationStatus::Failed;
         self.error_message = Some(err_str);
