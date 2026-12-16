@@ -170,6 +170,13 @@ if [[ $DO_DEPS -eq 1 ]]; then
         warn "Package manager apt-get not found. Please install prerequisites manually."
     fi
 
+    # Ensure bpffs is mounted on /sys/fs/bpf for host eBPF programs
+    if ! mount | grep -q "type bpf"; then
+        info "Mounting bpffs at /sys/fs/bpf..."
+        sudo mkdir -p /sys/fs/bpf
+        sudo mount -t bpf bpf /sys/fs/bpf || warn "Could not mount bpffs at /sys/fs/bpf"
+    fi
+
     # Ensure rust nightly is installed
     if command -v rustup &>/dev/null; then
         if ! rustup toolchain list | grep -q nightly; then
