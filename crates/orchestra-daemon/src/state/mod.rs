@@ -4,12 +4,12 @@ use orchestra_ebpf::ServiceDataplane;
 use orchestra_mesh::MeshControlPlane;
 use orchestra_observability::{EventCollector, MetricsRegistry};
 use orchestra_runtime::{DockerClient, DockerRuntimeProvider};
-use std::sync::Arc;
-use tokio::sync::RwLock;
 use orchestra_security::{
     AuditLogger, IsolationChecker, RbacEnforcer, SecurityPolicy, TokenManager,
 };
 use orchestra_storage::database::Database;
+use std::sync::Arc;
+use tokio::sync::RwLock;
 
 /// Central shared state passed to gRPC service handlers.
 #[derive(Clone)]

@@ -658,7 +658,8 @@ impl MeshService for GrpcServer {
         _request: Request<InitMeshRequest>,
     ) -> Result<Response<MeshOperationResponse>, Status> {
         let mut mesh = self.state.mesh.write().await;
-        mesh.init().map_err(|e| Status::failed_precondition(e.to_string()))?;
+        mesh.init()
+            .map_err(|e| Status::failed_precondition(e.to_string()))?;
         Ok(Response::new(MeshOperationResponse {
             success: true,
             message: "Orchestra Mesh initialized".to_string(),

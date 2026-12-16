@@ -180,7 +180,10 @@ mod tests {
             })
             .is_err()
         );
-        assert!(mgr.unregister_orchestra_program("cilium_tc_ingress").is_err());
+        assert!(
+            mgr.unregister_orchestra_program("cilium_tc_ingress")
+                .is_err()
+        );
         assert_eq!(mgr.list_by_owner(ProgramOwner::Cilium).len(), 1);
     }
 }

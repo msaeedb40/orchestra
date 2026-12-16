@@ -116,7 +116,8 @@ impl MeshControlPlane {
         self.identity.issue_cluster_identity(&name);
         let pub_key = format!("wg-pub-{name}");
         self.trust.register_bundle(&name, pub_key);
-        self.health.record_cluster_health(&name, HealthState::Healthy, 1);
+        self.health
+            .record_cluster_health(&name, HealthState::Healthy, 1);
 
         // Establish full-mesh WireGuard tunnels and cross-cluster routes to existing peers.
         let peers: Vec<MeshClusterEntry> = self

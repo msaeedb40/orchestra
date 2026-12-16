@@ -72,8 +72,10 @@ impl PolicyManager {
                 .target_cluster
                 .as_deref()
                 .is_none_or(|c| c == target_cluster || c == "*");
-            let src_ns_match = rule.source_namespace == source_namespace || rule.source_namespace == "*";
-            let dst_ns_match = rule.target_namespace == target_namespace || rule.target_namespace == "*";
+            let src_ns_match =
+                rule.source_namespace == source_namespace || rule.source_namespace == "*";
+            let dst_ns_match =
+                rule.target_namespace == target_namespace || rule.target_namespace == "*";
             let svc_match = rule
                 .target_service
                 .as_deref()

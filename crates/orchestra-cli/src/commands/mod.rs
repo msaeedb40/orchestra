@@ -647,7 +647,10 @@ pub async fn handle_command(
                 println!("  Tunnels:     {}", st.tunnel_count);
                 println!("  Routes:      {}", st.route_count);
                 for c in st.clusters {
-                    println!("  - {} (cni={}, cidr={}, status={})", c.name, c.cni, c.pod_cidr, c.status);
+                    println!(
+                        "  - {} (cni={}, cidr={}, status={})",
+                        c.name, c.cni, c.pod_cidr, c.status
+                    );
                 }
             }
             MeshCommands::Services(MeshServicesArgs {

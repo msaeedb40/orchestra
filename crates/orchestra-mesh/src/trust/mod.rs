@@ -27,7 +27,11 @@ impl TrustManager {
     }
 
     /// Registers and trusts a cluster's public key bundle.
-    pub fn register_bundle(&mut self, cluster_name: &str, public_key: impl Into<String>) -> TrustBundle {
+    pub fn register_bundle(
+        &mut self,
+        cluster_name: &str,
+        public_key: impl Into<String>,
+    ) -> TrustBundle {
         let key = public_key.into();
         let fingerprint = format!("sha256:{:016x}", fnv1a_64(key.as_bytes()));
         let bundle = TrustBundle {
@@ -37,7 +41,8 @@ impl TrustManager {
             issued_at: Utc::now(),
             trusted: true,
         };
-        self.bundles.insert(cluster_name.to_string(), bundle.clone());
+        self.bundles
+            .insert(cluster_name.to_string(), bundle.clone());
         bundle
     }
 
@@ -48,10 +53,9 @@ impl TrustManager {
 
     /// Verifies that a peer cluster is trusted and its public key matches.
     pub fn verify_peer(&self, cluster_name: &str, public_key: &str) -> Result<(), MeshError> {
-        let bundle = self
-            .bundles
-            .get(cluster_name)
-            .ok_or_else(|| MeshError::TrustError(format!("No trust bundle for '{cluster_name}'")))?;
+        let bundle = self.bundles.get(cluster_name).ok_or_else(|| {
+            MeshError::TrustError(format!("No trust bundle for '{cluster_name}'"))
+        })?;
 
         if !bundle.trusted {
             return Err(MeshError::TrustError(format!(

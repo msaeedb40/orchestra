@@ -39,7 +39,9 @@ pub async fn run_reconciler(state: DaemonState) {
 
 /// Single reconciliation pass: finds all clusters needing work and acts on them.
 async fn reconcile_once(state: &DaemonState) -> Result<(), Box<dyn std::error::Error>> {
-    state.metrics.inc_counter("orchestra_reconcile_runs_total", 1);
+    state
+        .metrics
+        .inc_counter("orchestra_reconcile_runs_total", 1);
     let clusters = list_clusters(&state.db).await?;
     state
         .metrics
