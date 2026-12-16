@@ -10,6 +10,7 @@ CNI="cilium"
 K8S_HOST=""
 K8S_PORT="6443"
 POD_CIDR=""
+SERVICE_CIDR=""
 CILIUM_VERSION="1.20.5"
 CALICO_VERSION="v3.33.1"
 VALUES_FILE=""
@@ -25,6 +26,7 @@ Options:
   --k8s-host <IP>            Control-plane node IP (auto-detected via kubectl if omitted)
   --k8s-port <PORT>          Kubernetes API server port (default: 6443)
   --pod-cidr <CIDR>          Pod CIDR (optional, e.g. 10.244.0.0/16 or 10.8.0.0/16)
+  --service-cidr <CIDR>      Service ClusterIP CIDR (default: 10.96.0.0/12)
   --cilium-version <VER>     Cilium Helm chart version (default: 1.20.5)
   --calico-version <VER>     Calico Helm chart version (default: v3.33.1)
   -f, --values <FILE>        Custom Helm values YAML file
@@ -54,6 +56,10 @@ while [[ $# -gt 0 ]]; do
             POD_CIDR="${2:?--pod-cidr requires a CIDR}"
             shift 2
             ;;
+        --service-cidr)
+            SERVICE_CIDR="${2:?--service-cidr requires a CIDR}"
+            shift 2
+            ;;
         --cilium-version)
             CILIUM_VERSION="${2:?--cilium-version requires a version}"
             shift 2
@@ -78,6 +84,15 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+validate_ipv4_cidr() {
+    local cidr="$1"
+    local label="$2"
+    if [[ -n "$cidr" ]] && ! [[ "$cidr" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/([0-9]|[12][0-9]|3[0-2])$ ]]; then
+        echo "Error: Invalid ${label} '${cidr}'." >&2
+        exit 1
+    fi
+}
+
 prompt_pod_cidr() {
     local default_cidr="10.244.0.0/16"
 
@@ -86,10 +101,18 @@ prompt_pod_cidr() {
         POD_CIDR="${input_cidr:-$default_cidr}"
     fi
 
-    if [[ -n "$POD_CIDR" ]] && ! [[ "$POD_CIDR" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/([0-9]|[12][0-9]|3[0-2])$ ]]; then
-        echo "Error: Invalid IPv4 CIDR '${POD_CIDR}'." >&2
-        exit 1
+    validate_ipv4_cidr "$POD_CIDR" "Pod CIDR"
+}
+
+prompt_service_cidr() {
+    local default_cidr="10.96.0.0/12"
+
+    if [[ -z "$SERVICE_CIDR" && -t 0 ]]; then
+        read -r -p "Enter Service CIDR [${default_cidr}]: " input_cidr
+        SERVICE_CIDR="${input_cidr:-$default_cidr}"
     fi
+
+    validate_ipv4_cidr "$SERVICE_CIDR" "Service CIDR"
 }
 
 for bin in helm kubectl; do
@@ -100,6 +123,7 @@ for bin in helm kubectl; do
 done
 
 prompt_pod_cidr
+prompt_service_cidr
 
 if [[ -z "$K8S_HOST" ]]; then
     K8S_HOST="$(kubectl get nodes -l node-role.kubernetes.io/control-plane -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}' 2>/dev/null || true)"
