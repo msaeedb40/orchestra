@@ -41,9 +41,15 @@ mkdir -p "${INSTALL_DIR}"
 # Install binaries
 install -m 755 "${BIN_DIR}/orchestra"   "${INSTALL_DIR}/orchestra"
 install -m 755 "${BIN_DIR}/orchestrad"  "${INSTALL_DIR}/orchestrad"
+if [ -f "${BIN_DIR}/orchestra-mesh" ]; then
+    install -m 755 "${BIN_DIR}/orchestra-mesh" "${INSTALL_DIR}/orchestra-mesh"
+fi
 
-echo "  Installed: orchestra   ($(du -h "${INSTALL_DIR}/orchestra" | cut -f1))"
-echo "  Installed: orchestrad  ($(du -h "${INSTALL_DIR}/orchestrad" | cut -f1))"
+echo "  Installed: orchestra      ($(du -h "${INSTALL_DIR}/orchestra" | cut -f1))"
+echo "  Installed: orchestrad     ($(du -h "${INSTALL_DIR}/orchestrad" | cut -f1))"
+if [ -f "${INSTALL_DIR}/orchestra-mesh" ]; then
+    echo "  Installed: orchestra-mesh ($(du -h "${INSTALL_DIR}/orchestra-mesh" | cut -f1))"
+fi
 
 # Create data directory
 DATA_DIR="${HOME}/.local/share/orchestra"

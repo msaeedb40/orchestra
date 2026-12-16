@@ -15,6 +15,8 @@
 #   --install       Install binaries to ~/.local/bin
 #   --daemon        Configure & start orchestrad as systemd user service
 #   --smoke-test    Create and destroy a test cluster
+#   --install-cni   Install CNI via Helm (scripts/install-cni.sh)
+#   --cni <NAME>    CNI provider for --install-cni / --smoke-test (default: cilium)
 #   --all           Run complete setup flow (default if no flags given)
 #   --no-ebpf       Skip eBPF kernel program build (faster for dev)
 #   --node-version  Node image version to build (default: 1.37.1, or "all")
@@ -46,9 +48,11 @@ DO_BUILD=0
 DO_INSTALL=0
 DO_DAEMON=0
 DO_SMOKE=0
+DO_INSTALL_CNI=0
 DO_EBPF=1
 BUILD_MODE="release"
 NODE_VERSION="1.37.1"
+CNI_PROVIDER="cilium"
 
 # If no arguments provided, do full setup
 if [[ $# -eq 0 ]]; then
@@ -83,6 +87,14 @@ while [[ $# -gt 0 ]]; do
         --smoke-test)
             DO_SMOKE=1
             shift
+            ;;
+        --install-cni)
+            DO_INSTALL_CNI=1
+            shift
+            ;;
+        --cni)
+            CNI_PROVIDER="${2:?--cni requires a value (cilium or calico)}"
+            shift 2
             ;;
         --all)
             DO_CHECK=1
@@ -180,8 +192,8 @@ if [[ $DO_BUILD -eq 1 ]]; then
 
     cd "${ROOT_DIR}"
     if [[ "$BUILD_MODE" == "release" ]]; then
-        info "Compiling release binaries (orchestra, orchestrad)..."
-        cargo build --release -p orchestra-cli -p orchestra-daemon
+        info "Compiling release binaries (orchestra, orchestrad, orchestra-mesh)..."
+        cargo build --release -p orchestra-cli -p orchestra-daemon -p orchestra-mesh
     else
         info "Compiling debug workspace..."
         cargo build --workspace
@@ -208,10 +220,6 @@ if [[ $DO_BUILD -eq 1 ]]; then
     success "Build completed successfully."
 fi
 
-
-
-
-
 # ── 5. Install ───────────────────────────────────────────────────────
 if [[ $DO_INSTALL -eq 1 ]]; then
     info "Installing Orchestra binaries..."
@@ -235,7 +243,8 @@ if [[ $DO_DAEMON -eq 1 ]]; then
     fi
 
     systemctl --user daemon-reload
-    systemctl --user enable --now orchestrad
+    systemctl --user enable orchestrad
+    systemctl --user restart orchestrad
     loginctl enable-linger "$USER" 2>/dev/null || true
 
     sleep 2
@@ -246,18 +255,37 @@ if [[ $DO_DAEMON -eq 1 ]]; then
     fi
 fi
 
-# ── 7. Smoke Test ────────────────────────────────────────────────────
+# ── 7. Optional CNI Install (Helm) ───────────────────────────────────
+if [[ $DO_INSTALL_CNI -eq 1 ]]; then
+    info "Installing CNI '${CNI_PROVIDER}' via scripts/install-cni.sh..."
+    "${ROOT_DIR}/scripts/install-cni.sh" --cni "${CNI_PROVIDER}"
+    success "CNI '${CNI_PROVIDER}' installed."
+fi
+
+# ── 8. Smoke Test ────────────────────────────────────────────────────
 if [[ $DO_SMOKE -eq 1 ]]; then
     info "Running cluster smoke test..."
     BIN_DIR="${ORCHESTRA_INSTALL_DIR:-$HOME/.local/bin}"
     export PATH="${BIN_DIR}:${PATH}"
 
     TEST_CLUSTER="setup-smoke-test"
-    info "Creating test cluster '${TEST_CLUSTER}'..."
-    orchestra cluster create "${TEST_CLUSTER}" --control-plane 1 --workers 1 --wait || true
+    info "Creating test cluster '${TEST_CLUSTER}' (cni=${CNI_PROVIDER})..."
+    orchestra cluster create "${TEST_CLUSTER}" --control-plane 1 --workers 1 --cni "${CNI_PROVIDER}" --wait || true
+
+    if command -v helm &>/dev/null && command -v kubectl &>/dev/null; then
+        info "Installing CNI '${CNI_PROVIDER}' onto '${TEST_CLUSTER}'..."
+        "${ROOT_DIR}/scripts/install-cni.sh" --cni "${CNI_PROVIDER}" --pod-cidr "10.244.0.0/16" || true
+    fi
 
     info "Listing clusters..."
     orchestra cluster list || true
+
+    info "Exercising Orchestra Mesh lifecycle..."
+    orchestra mesh enable || true
+    orchestra mesh init || true
+    orchestra mesh join "${TEST_CLUSTER}" || true
+    orchestra mesh status || true
+    orchestra mesh deJoin "${TEST_CLUSTER}" || true
 
     info "Cleaning up test cluster '${TEST_CLUSTER}'..."
     orchestra cluster delete "${TEST_CLUSTER}" --yes || true
