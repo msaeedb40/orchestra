@@ -11,7 +11,8 @@ K8S_HOST=""
 K8S_PORT="6443"
 POD_CIDR=""
 CILIUM_VERSION="1.20.5"
-CALICO_VERSION="3.33.1"
+CALICO_VERSION="v3.33.1"
+VALUES_FILE=""
 
 usage() {
     cat <<'EOF'
@@ -25,7 +26,8 @@ Options:
   --k8s-port <PORT>          Kubernetes API server port (default: 6443)
   --pod-cidr <CIDR>          Pod CIDR (optional, e.g. 10.244.0.0/16 or 10.8.0.0/16)
   --cilium-version <VER>     Cilium Helm chart version (default: 1.20.5)
-  --calico-version <VER>     Calico Helm chart version (default: latest)
+  --calico-version <VER>     Calico Helm chart version (default: v3.33.1)
+  -f, --values <FILE>        Custom Helm values YAML file
   -h, --help                 Show this help message
 EOF
 }
@@ -58,6 +60,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --calico-version)
             CALICO_VERSION="${2:?--calico-version requires a version}"
+            shift 2
+            ;;
+        -f|--values)
+            VALUES_FILE="${2:?--values requires a file path}"
             shift 2
             ;;
         -h|--help)
@@ -119,13 +125,14 @@ case "$CNI" in
             --version "${CILIUM_VERSION}"
             --namespace kube-system
             --set kubeProxyReplacement=true
-            --set k8sServiceHost="${K8S_HOST}" 
+            --set k8sServiceHost="${K8S_HOST}"
             --set k8sServicePort="${K8S_PORT}"
-            --set kubeProxyReplacement=true`
-         
         )
         if [[ -n "$POD_CIDR" ]]; then
             HELM_ARGS+=(--set "ipam.operator.clusterPoolIPv4PodCIDRList[0]=${POD_CIDR}")
+        fi
+        if [[ -n "$VALUES_FILE" ]]; then
+            HELM_ARGS+=(-f "${VALUES_FILE}")
         fi
 
         helm "${HELM_ARGS[@]}"
@@ -136,19 +143,29 @@ case "$CNI" in
         helm repo add projectcalico https://docs.tigera.io/calico/charts >/dev/null 2>&1 || true
         helm repo update projectcalico
 
+        CRD_V1_ARGS=(template calico-crds projectcalico/crd.projectcalico.org.v1)
+        CRD_V3_ARGS=(template calico-crds-v3 projectcalico/projectcalico.org.v3 --api-versions admissionregistration.k8s.io/v1/MutatingAdmissionPolicy)
         HELM_ARGS=(
             upgrade --install calico projectcalico/tigera-operator
             --namespace tigera-operator
             --create-namespace
-            --set installation.calicoNetwork.linuxDataplane=BPF 
+            --set installation.calicoNetwork.linuxDataplane=BPF
         )
         if [[ -n "$CALICO_VERSION" ]]; then
+            CRD_V1_ARGS+=(--version "${CALICO_VERSION}")
+            CRD_V3_ARGS+=(--version "${CALICO_VERSION}")
             HELM_ARGS+=(--version "${CALICO_VERSION}")
         fi
         if [[ -n "$POD_CIDR" ]]; then
             HELM_ARGS+=(--set "installation.calicoNetwork.ipPools[0].cidr=${POD_CIDR}")
         fi
+        if [[ -n "$VALUES_FILE" ]]; then
+            HELM_ARGS+=(-f "${VALUES_FILE}")
+        fi
 
+        # Starting with Calico v3.32+, CRDs live in separate charts (crd.projectcalico.org.v1 / projectcalico.org.v3).
+        helm "${CRD_V1_ARGS[@]}" | kubectl apply --server-side --force-conflicts -f -
+        helm "${CRD_V3_ARGS[@]}" | kubectl apply --server-side --force-conflicts -f - || true
         helm "${HELM_ARGS[@]}"
 
         # Orchestra runs without kube-proxy, so point tigera-operator and Calico directly at the API server.
@@ -171,6 +188,9 @@ EOF
             '{"spec":{"calicoNetwork":{"linuxDataplane":"BPF"}}}' >/dev/null 2>&1 || true
 
         echo "==> Calico (eBPF) installed. Verify with: kubectl get pods -n tigera-operator -n calico-system"
+        if [[ -t 0 && -t 1 ]]; then
+            watch kubectl get pods -n calico-system
+        fi
         ;;
 
     *)
