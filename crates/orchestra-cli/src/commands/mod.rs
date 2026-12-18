@@ -3,7 +3,7 @@
 use crate::cli::*;
 use orchestra_api::OrchestraClient;
 use orchestra_api::cluster::*;
-use orchestra_api::ebpf::GetEbpfStatusRequest;
+use orchestra_api::ebpf::{EnableEbpfRequest, GetEbpfStatusRequest};
 use orchestra_api::mesh::{
     DeJoinClusterRequest, DisableMeshRequest, EnableMeshRequest, GetMeshConnectivityRequest,
     GetMeshStatusRequest, InitMeshRequest, JoinClusterRequest, ListMeshRoutesRequest,
@@ -506,6 +506,16 @@ pub async fn handle_command(
         },
 
         Commands::Ebpf(EbpfArgs { command: ebpf_cmd }) => match ebpf_cmd {
+            EbpfCommands::Enable { interface } => {
+                let res = client
+                    .ebpf
+                    .enable_ebpf(Request::new(EnableEbpfRequest {
+                        interface: interface.unwrap_or_default(),
+                    }))
+                    .await?
+                    .into_inner();
+                println!("{}", res.message);
+            }
             EbpfCommands::Status | EbpfCommands::Inspect => {
                 let res = client
                     .ebpf

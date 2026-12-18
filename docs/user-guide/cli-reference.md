@@ -115,6 +115,7 @@ Provides visibility into Orchestra's in-kernel eBPF programs.
 
 | Command | Description |
 |---------|-------------|
+| `orchestra ebpf enable [--interface <IFACE>]` | Enable eBPF dataplane and attach Orchestra hooks (default: `orch-br0`) |
 | `orchestra ebpf status` | Active programs, hook types (XDP/TC), map sizes |
 | `orchestra ebpf programs` | List loaded eBPF programs |
 | `orchestra ebpf maps` | Inspect BPF maps (services, backends, conntrack) |

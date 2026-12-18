@@ -1,0 +1,19 @@
+mesh:
+  enabled: true
+  wireguardPort: 51820
+  trustDomain: "mesh.local"
+  tunnelInterface: ""
+  clusters:
+    - src_cluster: ""
+      src_cni: ""
+      src_cluster_ip: ""
+      src_service_cidr: ""
+      src_import: []
+      src_export: []
+
+    - dst_cluster: ""
+      dst_cni: ""
+      dst_cluster_ip: ""
+      dst_service_cidr: ""
+      dst_import: []
+      dst_export: []

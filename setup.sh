@@ -19,6 +19,7 @@
 #   --cni <NAME>    CNI provider for --install-cni / --smoke-test (default: cilium)
 #   --all           Run complete setup flow (default if no flags given)
 #   --no-ebpf       Skip eBPF kernel program build (faster for dev)
+#   --mesh-image    Build orchestra-mesh:1.1 container image
 #   --node-version  Node image version to build (default: 1.37.1, or "all")
 #   --debug         Build/install in debug mode instead of release
 #   -h, --help      Display this help message
@@ -50,6 +51,7 @@ DO_DAEMON=0
 DO_SMOKE=0
 DO_INSTALL_CNI=0
 DO_EBPF=1
+DO_MESH_IMAGE=0
 BUILD_MODE="release"
 NODE_VERSION="1.37.1"
 CNI_PROVIDER="cilium"
@@ -108,6 +110,10 @@ while [[ $# -gt 0 ]]; do
             DO_EBPF=0
             shift
             ;;
+        --mesh-image)
+            DO_MESH_IMAGE=1
+            shift
+            ;;
         --node-version)
             NODE_VERSION="$2"
             shift 2
@@ -121,7 +127,7 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         -h|--help)
-            sed -ne '/^#/!q;s/^# //;2,$p' "$0" | head -n 25
+            sed -ne '/^#/!q;s/^# //;2,$p' "$0" | head -n 26
             exit 0
             ;;
         *)
@@ -164,6 +170,7 @@ if [[ $DO_DEPS -eq 1 ]]; then
             pkg-config \
             libssl-dev \
             iproute2 \
+            wireguard-tools \
             build-essential
         success "System dependencies installed."
     else
@@ -200,7 +207,8 @@ if [[ $DO_BUILD -eq 1 ]]; then
     cd "${ROOT_DIR}"
     if [[ "$BUILD_MODE" == "release" ]]; then
         info "Compiling release binaries (orchestra, orchestrad, orchestra-mesh)..."
-        cargo build --release -p orchestra-cli -p orchestra-daemon -p orchestra-mesh
+        cargo build --release -p orchestra-cli -p orchestra-daemon
+        "${ROOT_DIR}/scripts/build_mesh.sh"
     else
         info "Compiling debug workspace..."
         cargo build --workspace
@@ -221,6 +229,11 @@ if [[ $DO_BUILD -eq 1 ]]; then
             "${ROOT_DIR}/scripts/build-node-images.sh" "${NODE_VERSION}"
         else
             info "Node image orchestra-node:${NODE_VERSION} already present in Docker."
+        fi
+
+        if [[ $DO_MESH_IMAGE -eq 1 ]]; then
+            info "Building mesh container image orchestra-mesh:1.1..."
+            "${ROOT_DIR}/scripts/build_mesh.sh" --image
         fi
     fi
 

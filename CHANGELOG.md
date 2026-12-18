@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-18 (minor updates)
+
+### Added
+- **Multi-Cluster, Multi-CNI Mesh Manifests**: Added `deployments/kubernetes/mesh-values.yaml`, `deployments/kubernetes/orchestra-mesh-agent-calico.yaml`, and `deployments/kubernetes/orchestra-mesh-agent-cilium.yaml` for deploying `orchestra-mesh:1.1` across Calico and Cilium clusters.
+- **`orchestra ebpf enable` CLI & gRPC**: Added `EbpfService.EnableEbpf` RPC in `proto/orchestra/ebpf/v1/ebpf.proto`, `orchestra-daemon`, and `orchestra ebpf enable [--interface <IFACE>]` in `orchestra-cli`.
+- **Mesh Container Build & Compose Profile**: Added `mesh-runtime` stage in `deployments/docker/Dockerfile`, `scripts/build_mesh.sh`, `setup.sh --mesh-image`, and the `mesh` profile in `deployments/docker/docker-compose.yml` (`orchestra-daemon:1.1` and `orchestra-mesh:1.1`).
+- **Example Mesh Configs**: Added `configs/examples/mesh.yaml` and `configs/examples/mesh-values.yaml`.
+
+### Changed
+- **Helm Chart & CI Values**: Updated `deployments/kubernetes/orchestra/values.yaml` and `ci/test-values.yaml` with `mesh.clusters` (`src_*` / `dst_*` topology, CIDRs, imports/exports) and `ebpf.enabled: true`.
+- **Docs & GitHub Workflows**: Updated `docs/configuration/schema.md`, `docs/user-guide/helm-deployment.md`, `docs/user-guide/cni-integration.md`, `docs/user-guide/cli-reference.md`, and `.github/workflows/` (`build-images.yml` runtime/mesh image builds and `ci.yml` Helm lint).
+
 ## [1.1.0] - 2026-12-16
 
 ### Added
@@ -79,10 +91,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Comprehensive architectural specifications, user guides, CLI reference, and developer guides.
   - Systemd service unit and Docker Compose deployment manifests.
   - Developer operational helper scripts (`build.sh`, `test.sh`, `lint.sh`, `build-ebpf.sh`).
-
-
-
-  ## [1.1.0] - 2026-12-16
-
-  
 

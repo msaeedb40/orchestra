@@ -16,7 +16,31 @@ docker:
   socketPath: "/var/run/docker.sock"
 
 ebpf:
-  enabled: false
+  enabled: true
+
+mesh:
+  enabled: true
+  wireguardPort: 51820
+  trustDomain: "mesh.local"
+  tunnelInterface: "orch-wg0"
+  clusters:
+    - src_cluster: "mycluster1"
+      src_cni: "calico"
+      src_cluster_ip: "10.8.0.1"
+      src_service_cidr: "10.96.0.0/12"
+      src_import:
+        - "checkout.payments.mesh.local"
+      src_export:
+        - "api.default.mesh.local"
+
+    - dst_cluster: "mycluster2"
+      dst_cni: "cilium"
+      dst_cluster_ip: "10.18.0.1"
+      dst_service_cidr: "10.97.0.0/12"
+      dst_import:
+        - "api.default.mesh.local"
+      dst_export:
+        - "checkout.payments.mesh.local"
 
 persistence:
   enabled: false

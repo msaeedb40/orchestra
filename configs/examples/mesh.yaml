@@ -1,0 +1,64 @@
+apiVersion: orchestra.io/v1alpha1
+kind: Cluster
+metadata:
+  name: mesh-cluster
+  labels:
+    mesh.orchestra.io/enabled: "true"
+    mesh.orchestra.io/cni: calico
+spec:
+  kubernetes_version: v1.37.1
+  nodes:
+    control_plane:
+      count: 1
+      image: orchestra-node:1.37.1
+      port_mappings:
+        - container_port: 51820
+          host_port: 51820
+          protocol: udp
+    workers:
+      count: 2
+      image: orchestra-node:1.37.1
+  network:
+    mode: bridge
+    cni: calico
+    service_proxy: none
+    pod_cidr: 10.8.0.0/16
+    service_cidr: 10.96.0.0/12
+    bridge_subnet: 172.30.0.0/16
+    bridge_name: orch-br0
+    api_server_port: 6443
+  ebpf:
+    enabled: true
+    pin_path: /sys/fs/bpf/orchestra
+    service_load_balancer: true
+    conntrack: true
+    programs:
+      - xdp
+      - tc
+  mesh:
+    enabled: true
+    trust_domain: mesh.local
+    wireguard_port: 51820
+    tunnel_interface: orch-wg0
+    exports:
+      - service_name: api
+        namespace: default
+        source_cluster: mesh-cluster
+        fqdn: api.default.mesh.local
+    imports:
+      - service_name: checkout
+        namespace: payments
+        source_cluster: peer-cluster
+        fqdn: checkout.payments.mesh.local
+  runtime:
+    image_pull_policy: IfNotPresent
+    cgroup_driver: systemd
+  observability:
+    log_level: info
+    log_format: pretty
+    metrics_enabled: true
+    metrics_port: 9090
+  security:
+    seccomp_profile: default
+    privileged_nodes: true
+    enable_mtls: true

@@ -1,0 +1,12 @@
+# Helm values override to enable Orchestra Mesh multi-cluster networking.
+# Usage:
+#   helm upgrade --install orchestra ./orchestra/deployments/kubernetes/orchestra \
+#     -f ./orchestra/deployments/kubernetes/mesh-values.yaml
+
+mesh:
+  enabled: true
+  wireguardPort: 51820
+  trustDomain: "mesh.local"
+
+ebpf:
+  enabled: true

@@ -150,6 +150,17 @@ enabled = true
 |-------|------|---------|-------------|
 | `enabled` | Boolean | `true` | Enable capability checks, seccomp profiles, and audit logging |
 
+### `spec.mesh`
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `enabled` | Boolean | `false` | Enable `orchestra-mesh` multi-cluster networking (requires `ebpf.enabled = true`) |
+| `trust_domain` | String | `mesh.local` | Global mesh trust and DNS domain (`<service>.<namespace>.<trust_domain>`) |
+| `wireguard_port` | Integer | `51820` | UDP port for inter-cluster WireGuard tunnels |
+| `tunnel_interface` | String | `orch-wg0` | WireGuard tunnel interface name |
+| `exports` | List | `[]` | Services exported to the mesh (`service_name`, `namespace`, `source_cluster`, `fqdn`) |
+| `imports` | List | `[]` | Services imported from peer clusters (`service_name`, `namespace`, `source_cluster`, `fqdn`) |
+
 ---
 
 ## Validation Rules
@@ -178,4 +189,141 @@ Use `--profile` with `cluster create` for quick starts:
 orchestra cluster create my-cluster --profile dev
 orchestra cluster create prod-cluster --profile standard
 orchestra cluster create ha-cluster --profile ha
+```
+
+---
+
+## Multi-Cluster Mesh Deployment (Multi-CNI)
+
+To enable `orchestra-mesh` across separate Calico and Cilium clusters with non-overlapping `pod_cidr`s:
+
+```bash
+# 1. Deploy/upgrade orchestrad with mesh enabled
+helm upgrade --install orchestra ./orchestra/deployments/kubernetes/orchestra \
+  -f ./orchestra/deployments/kubernetes/mesh-values.yaml
+
+# 2. Deploy the per-cluster mesh agents to each cluster's kubeconfig context
+kubectl --context <mycluster1-ctx> apply -f ./orchestra/deployments/kubernetes/orchestra-mesh-agent-calico.yaml
+kubectl --context <mycluster2-ctx> apply -f ./orchestra/deployments/kubernetes/orchestra-mesh-agent-cilium.yaml
+
+# 3. Enable, initialize, and join both clusters
+orchestra mesh enable
+orchestra mesh init
+orchestra mesh join mycluster1
+orchestra mesh join mycluster2
+orchestra mesh status
+```
+
+### Helm `mesh.clusters` Schema (`values.yaml` / `ci/test-values.yaml`)
+
+The Helm chart (`orchestra/deployments/kubernetes/orchestra/values.yaml` and `ci/test-values.yaml`) tracks multi-cluster source/destination topology under `mesh.clusters`:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `src_cluster` / `dst_cluster` | String | Source / destination cluster name |
+| `src_cni` / `dst_cni` | String | Source / destination CNI (`calico` or `cilium`) |
+| `src_cluster_ip` / `dst_cluster_ip` | String | Cluster Pod/gateway IP |
+| `src_service_cidr` / `dst_service_cidr` | String | Cluster Service CIDR |
+| `src_import` / `dst_import` | List | Imported mesh service FQDNs |
+| `src_export` / `dst_export` | List | Exported mesh service FQDNs |
+
+Validate Helm chart rendering with CI test values (see also `configs/examples/mesh.yaml` and `configs/examples/mesh-values.yaml`):
+
+```bash
+helm lint ./orchestra/deployments/kubernetes/orchestra \
+  -f ./orchestra/deployments/kubernetes/orchestra/ci/test-values.yaml
+helm template orchestra ./orchestra/deployments/kubernetes/orchestra \
+  -f ./orchestra/deployments/kubernetes/orchestra/ci/test-values.yaml
+```
+
+### Per-Cluster Mesh Agent Schema (`orchestra-mesh-agent-calico.yaml` / `orchestra-mesh-agent-cilium.yaml`)
+
+Each participating cluster runs an `orchestra-mesh-agent` `DaemonSet` in `orchestra-system` configured via `ConfigMap` (`orchestra-mesh-config`):
+
+
+| Resource / Field | Value / Type | Description |
+|---|---|---|
+| `metadata.namespace` | `orchestra-system` | Target namespace for the mesh agent |
+| `ConfigMap.data.ORCHESTRA_CLUSTER_NAME` | String | Cluster name (`mycluster1` for Calico, `mycluster2` for Cilium) |
+| `ConfigMap.data.ORCHESTRA_CNI` | String | Local CNI plugin (`calico` or `cilium`) |
+| `ConfigMap.data.ORCHESTRA_MESH_IFACE` | String | WireGuard tunnel interface (`orch-wg0`) |
+| `DaemonSet.spec.template.spec.hostNetwork` | `true` | Shares host network namespace for WireGuard & eBPF hooks |
+| `DaemonSet.spec.template.spec.dnsPolicy` | `ClusterFirstWithHostNet` | Preserves cluster DNS resolution with `hostNetwork: true` |
+| `containers[0].image` | `orchestra-mesh:1.1` | Orchestra Mesh agent container image |
+| `containers[0].ports[0]` | `51820/UDP` (`hostPort: 51820`) | WireGuard inter-cluster tunnel endpoint |
+| `containers[0].securityContext.privileged` | `true` | Required for eBPF/TC attachment and tunnel management |
+| `containers[0].securityContext.capabilities.add` | `NET_ADMIN`, `SYS_ADMIN`, `SYS_RESOURCE`, `IPC_LOCK` | Kernel networking and BPF map/program capabilities |
+| `volumeMounts` (`bpf-fs`, `kernel-modules`) | `/sys/fs/bpf`, `/lib/modules` (read-only) | Host BPF filesystem and kernel modules |
+
+```yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: orchestra-system
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: orchestra-mesh-config
+  namespace: orchestra-system
+data:
+  ORCHESTRA_CLUSTER_NAME: "" 
+  ORCHESTRA_CNI: ""            
+  ORCHESTRA_MESH_IFACE: "orch-wg0"
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: orchestra-mesh-agent
+  namespace: orchestra-system
+  labels:
+    app.kubernetes.io/name: orchestra-mesh-agent
+    orchestra.io/cni: calico           # or cilium
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: orchestra-mesh-agent
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: orchestra-mesh-agent
+        orchestra.io/cni: calico       # or cilium
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+        - name: orchestra-mesh
+          image: orchestra-mesh:1.1
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: orchestra-mesh-config
+          ports:
+            - name: wireguard
+              containerPort: 51820
+              hostPort: 51820
+              protocol: UDP
+          securityContext:
+            privileged: true
+            capabilities:
+              add:
+                - NET_ADMIN
+                - SYS_ADMIN
+                - SYS_RESOURCE
+                - IPC_LOCK
+          volumeMounts:
+            - name: bpf-fs
+              mountPath: /sys/fs/bpf
+            - name: kernel-modules
+              mountPath: /lib/modules
+              readOnly: true
+      volumes:
+        - name: bpf-fs
+          hostPath:
+            path: /sys/fs/bpf
+            type: DirectoryOrCreate
+        - name: kernel-modules
+          hostPath:
+            path: /lib/modules
+            type: Directory
 ```

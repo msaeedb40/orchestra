@@ -146,6 +146,7 @@ Orchestra Mesh connects multiple Kubernetes clusters into one coordinated multi-
 - Clusters using **Cilium** and clusters using **Calico** communicate seamlessly over WireGuard tunnels managed by `orchestra-mesh`.
 - Local Pod networking, IPAM, and local service LB remain owned by the cluster's CNI.
 - Global services are exposed as `<service>.<namespace>.mesh.local` with local-cluster preference, health-aware endpoint selection, and cross-cluster failover.
+- Example manifests and Helm values: `configs/examples/mesh.yaml`, `configs/examples/mesh-values.yaml`, `deployments/kubernetes/orchestra-mesh-agent-calico.yaml`, and `deployments/kubernetes/orchestra-mesh-agent-cilium.yaml` (see [Helm Deployment](helm-deployment.md#orchestra-mesh-multi-cluster-multi-cni)).
 
 ---
 

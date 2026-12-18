@@ -4,9 +4,19 @@ package orchestra.ebpf.v1;
 
 service EbpfService {
   rpc GetEbpfStatus(GetEbpfStatusRequest) returns (GetEbpfStatusResponse);
+  rpc EnableEbpf(EnableEbpfRequest) returns (EnableEbpfResponse);
 }
 
 message GetEbpfStatusRequest {}
+
+message EnableEbpfRequest {
+  string interface = 1;
+}
+
+message EnableEbpfResponse {
+  bool success = 1;
+  string message = 2;
+}
 
 message EbpfProgramInfo {
   string name = 1;

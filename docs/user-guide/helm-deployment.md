@@ -114,9 +114,33 @@ helm uninstall orchestra -n orchestra
 kubectl delete pvc -n orchestra -l app.kubernetes.io/name=orchestra
 ```
 
+## Orchestra Mesh (Multi-Cluster, Multi-CNI)
+
+Enable `orchestra-mesh` on `orchestrad` and deploy the per-cluster mesh agents (`orchestra-mesh:1.1`) into each participating Calico or Cilium cluster:
+
+```bash
+# 1. Build the mesh agent image (if not already present)
+./scripts/build_mesh.sh --image
+
+# 2. Deploy/upgrade orchestrad with mesh enabled
+helm upgrade --install orchestra ./deployments/kubernetes/orchestra \
+  -f ./deployments/kubernetes/mesh-values.yaml
+
+# 3. Deploy the per-cluster mesh agents
+kubectl --context <mycluster1-ctx> apply -f ./deployments/kubernetes/orchestra-mesh-agent-calico.yaml
+kubectl --context <mycluster2-ctx> apply -f ./deployments/kubernetes/orchestra-mesh-agent-cilium.yaml
+
+# 4. Enable, initialize, and join both clusters
+orchestra mesh enable
+orchestra mesh init
+orchestra mesh join mycluster1
+orchestra mesh join mycluster2
+orchestra mesh status
+```
+
 ## CI Values
 
-For testing without persistence or eBPF:
+For testing without persistence (with eBPF and multi-cluster mesh enabled):
 
 ```bash
 helm lint . -f ci/test-values.yaml

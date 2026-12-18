@@ -4,6 +4,7 @@
 # Profiles:
 #   default              Standard Docker socket (Linux /var/run/docker.sock)
 #   docker-desktop       Docker Desktop socket (~/.docker/desktop/docker.sock)
+#   mesh                 Orchestra Mesh WireGuard + eBPF agent
 #
 # Usage:
 #   # Standard (default):
@@ -11,6 +12,9 @@
 #
 #   # Docker Desktop:
 #   docker compose --profile docker-desktop up -d
+#
+#   # With Orchestra Mesh agent:
+#   docker compose --profile mesh up -d
 #
 #   # Build from source:
 #   docker compose up -d --build
@@ -20,7 +24,7 @@
 # ──────────────────────────────────────────────────────────────────────
 
 x-common: &common
-  image: orchestra-daemon:latest
+  image: orchestra-daemon:1.1
   build:
     context: ../..
     dockerfile: deployments/docker/Dockerfile
@@ -36,6 +40,9 @@ x-common: &common
     RUST_LOG: "info,orchestra_daemon=debug,orchestra_runtime=debug,orchestra_ebpf=debug"
     ORCHESTRAD_LISTEN_ADDR: "127.0.0.1:50051"
     ORCHESTRAD_DB_PATH: "/var/lib/orchestra/orchestra.db"
+    ORCHESTRA_MESH_ENABLED: "true"
+    ORCHESTRA_MESH_TRUST_DOMAIN: "mesh.local"
+    ORCHESTRA_MESH_WIREGUARD_PORT: "51820"
   healthcheck:
     test: ["CMD", "orchestra", "system", "ping"]
     interval: 15s
@@ -63,6 +70,9 @@ services:
       DOCKER_HOST: "unix:///var/run/docker.sock"
       ORCHESTRAD_LISTEN_ADDR: "127.0.0.1:50051"
       ORCHESTRAD_DB_PATH: "/var/lib/orchestra/orchestra.db"
+      ORCHESTRA_MESH_ENABLED: "true"
+      ORCHESTRA_MESH_TRUST_DOMAIN: "mesh.local"
+      ORCHESTRA_MESH_WIREGUARD_PORT: "51820"
 
   # ── Docker Desktop socket (docker-desktop profile) ─────────────────
   orchestrad-desktop:
@@ -81,6 +91,36 @@ services:
       DOCKER_HOST: "unix:///var/run/docker.sock"
       ORCHESTRAD_LISTEN_ADDR: "127.0.0.1:50051"
       ORCHESTRAD_DB_PATH: "/var/lib/orchestra/orchestra.db"
+      ORCHESTRA_MESH_ENABLED: "true"
+      ORCHESTRA_MESH_TRUST_DOMAIN: "mesh.local"
+      ORCHESTRA_MESH_WIREGUARD_PORT: "51820"
+
+  # ── Orchestra Mesh Agent (mesh profile) ────────────────────────────
+  orchestra-mesh:
+    profiles:
+      - mesh
+    image: orchestra-mesh:1.1
+    build:
+      context: ../..
+      dockerfile: deployments/docker/Dockerfile
+      target: mesh-runtime
+    container_name: orchestra-mesh
+    restart: unless-stopped
+    network_mode: host
+    privileged: true
+    cap_add:
+      - NET_ADMIN
+      - SYS_ADMIN
+      - SYS_RESOURCE
+      - IPC_LOCK
+    volumes:
+      - /sys/fs/bpf:/sys/fs/bpf
+      - /lib/modules:/lib/modules:ro
+    environment:
+      RUST_LOG: "info,orchestra_mesh=debug"
+      ORCHESTRA_CLUSTER_NAME: "${ORCHESTRA_CLUSTER_NAME:-mycluster1}"
+      ORCHESTRA_CNI: "${ORCHESTRA_CNI:-calico}"
+      ORCHESTRA_MESH_IFACE: "${ORCHESTRA_MESH_IFACE:-orch-wg0}"
 
 volumes:
   orchestra-data:

@@ -1,16 +1,20 @@
-name: Build Node Images
+name: Build Images
 
 on:
   push:
     paths:
       - 'images/**'
+      - 'deployments/docker/Dockerfile'
       - 'scripts/build-node-images.sh'
+      - 'scripts/build_mesh.sh'
       - '.github/workflows/build-images.yml'
     branches: [main]
   pull_request:
     paths:
       - 'images/**'
+      - 'deployments/docker/Dockerfile'
       - 'scripts/build-node-images.sh'
+      - 'scripts/build_mesh.sh'
       - '.github/workflows/build-images.yml'
   workflow_dispatch:
 
@@ -38,4 +42,32 @@ jobs:
             --build-arg KUBERNETES_VERSION="v${{ matrix.k8s_version }}" \
             --tag orchestra-node:${{ matrix.k8s_version }} \
             images/orchestra-node-v${{ matrix.k8s_version }}
+
+  build-runtime:
+    name: Build orchestra-daemon & orchestra-mesh Images
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: orchestra-daemon
+            target: runtime
+            tag: "1.1"
+          - name: orchestra-mesh
+            target: mesh-runtime
+            tag: "1.1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build ${{ matrix.name }}:${{ matrix.tag }}
+        run: |
+          docker build \
+            --target ${{ matrix.target }} \
+            --tag ${{ matrix.name }}:${{ matrix.tag }} \
+            -f deployments/docker/Dockerfile \
+            .
 

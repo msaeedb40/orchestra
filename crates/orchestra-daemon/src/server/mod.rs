@@ -625,6 +625,27 @@ impl EbpfService for GrpcServer {
             maps: Vec::new(),
         }))
     }
+
+    async fn enable_ebpf(
+        &self,
+        request: Request<EnableEbpfRequest>,
+    ) -> Result<Response<EnableEbpfResponse>, Status> {
+        let req = request.into_inner();
+        let iface = if req.interface.is_empty() {
+            orchestra_common::constants::DEFAULT_BRIDGE_NAME.to_string()
+        } else {
+            req.interface
+        };
+        self.state
+            .dataplane
+            .attach_to_bridge(&iface)
+            .map_err(|e| Status::internal(format!("Failed to enable eBPF on '{iface}': {e}")))?;
+
+        Ok(Response::new(EnableEbpfResponse {
+            success: true,
+            message: format!("eBPF dataplane enabled on interface '{iface}'"),
+        }))
+    }
 }
 
 #[tonic::async_trait]

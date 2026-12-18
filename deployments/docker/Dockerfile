@@ -31,6 +31,7 @@ COPY crates/orchestra-config/Cargo.toml     crates/orchestra-config/Cargo.toml
 COPY crates/orchestra-observability/Cargo.toml crates/orchestra-observability/Cargo.toml
 COPY crates/orchestra-security/Cargo.toml   crates/orchestra-security/Cargo.toml
 COPY crates/orchestra-common/Cargo.toml     crates/orchestra-common/Cargo.toml
+COPY crates/orchestra-mesh/Cargo.toml       crates/orchestra-mesh/Cargo.toml
 COPY tests/Cargo.toml                       tests/Cargo.toml
 COPY benches/Cargo.toml                     benches/Cargo.toml
 COPY ebpf/orchestra-ebpf-common/Cargo.toml  ebpf/orchestra-ebpf-common/Cargo.toml
@@ -72,8 +73,31 @@ FROM deps AS builder
 # Copy full source (invalidates cache only when source changes)
 COPY . .
 
-RUN cargo build --release -p orchestra-cli -p orchestra-daemon && \
-    strip target/release/orchestra target/release/orchestrad
+RUN cargo build --release -p orchestra-cli -p orchestra-daemon -p orchestra-mesh && \
+    strip target/release/orchestra target/release/orchestrad target/release/orchestra-mesh
+
+# ──────────────────────────────────────────────────────────────────────
+# Stage 3a: Orchestra Mesh agent runtime image (`--target mesh-runtime`)
+# ──────────────────────────────────────────────────────────────────────
+FROM debian:bookworm-slim AS mesh-runtime
+
+LABEL org.opencontainers.image.title="Orchestra Mesh Agent" \
+      org.opencontainers.image.description="Orchestra multi-cluster WireGuard + eBPF mesh agent" \
+      org.opencontainers.image.source="https://github.com/msaeedb40/orchestra" \
+      org.opencontainers.image.licenses="Apache-2.0"
+
+RUN apt-get update && apt-get install -y \
+    ca-certificates \
+    iproute2 \
+    iptables \
+    wireguard-tools \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /build/target/release/orchestra-mesh /usr/local/bin/orchestra-mesh
+
+EXPOSE 51820/udp
+
+ENTRYPOINT ["/usr/local/bin/orchestra-mesh"]
 
 # ──────────────────────────────────────────────────────────────────────
 # Stage 3: Minimal runtime image
@@ -93,8 +117,9 @@ RUN apt-get update && apt-get install -y \
 
 RUN groupadd -r orchestra && useradd -r -g orchestra -s /sbin/nologin orchestra
 
-COPY --from=builder /build/target/release/orchestrad /usr/local/bin/orchestrad
-COPY --from=builder /build/target/release/orchestra   /usr/local/bin/orchestra
+COPY --from=builder /build/target/release/orchestrad     /usr/local/bin/orchestrad
+COPY --from=builder /build/target/release/orchestra      /usr/local/bin/orchestra
+COPY --from=builder /build/target/release/orchestra-mesh /usr/local/bin/orchestra-mesh
 
 RUN mkdir -p /var/lib/orchestra && chown orchestra:orchestra /var/lib/orchestra
 

@@ -292,6 +292,13 @@ pub struct EbpfArgs {
 
 #[derive(Subcommand, Debug)]
 pub enum EbpfCommands {
+    /// Enable the eBPF dataplane and attach Orchestra hooks
+    Enable {
+        /// Target bridge or network interface (defaults to orch-br0)
+        #[arg(long, short)]
+        interface: Option<String>,
+    },
+
     /// Show eBPF subsystem status
     Status,
 
@@ -568,6 +575,7 @@ mod tests {
             ])
             .is_ok()
         );
+        assert!(Cli::try_parse_from(["orchestra", "ebpf", "enable"]).is_ok());
         assert!(Cli::try_parse_from(["orchestra", "ebpf", "programs"]).is_ok());
         assert!(Cli::try_parse_from(["orchestra", "kubernetes", "version"]).is_ok());
         assert!(

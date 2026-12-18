@@ -41,3 +41,27 @@ jobs:
       - name: Cargo Check (eBPF Kernel Workspace)
         run: cargo check --manifest-path ebpf/Cargo.toml --all-targets
 
+  helm-lint:
+    name: Helm Chart Lint & Template
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+
+      - name: Lint Helm Chart (CI Test Values)
+        run: |
+          helm lint deployments/kubernetes/orchestra \
+            -f deployments/kubernetes/orchestra/ci/test-values.yaml
+          helm template orchestra deployments/kubernetes/orchestra \
+            -f deployments/kubernetes/orchestra/ci/test-values.yaml > /dev/null
+
+      - name: Lint Helm Chart (Mesh Values)
+        run: |
+          helm lint deployments/kubernetes/orchestra \
+            -f deployments/kubernetes/mesh-values.yaml
+          helm template orchestra deployments/kubernetes/orchestra \
+            -f deployments/kubernetes/mesh-values.yaml > /dev/null
+
