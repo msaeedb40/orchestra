@@ -143,10 +143,12 @@ Only one primary CNI can be active per cluster (`CniCoordinator::validate_single
 
 Orchestra Mesh connects multiple Kubernetes clusters into one coordinated multi-cluster network **independently of Cilium Cluster Mesh and Calico's native mesh**:
 
-- Clusters using **Cilium** and clusters using **Calico** communicate seamlessly over WireGuard tunnels managed by `orchestra-mesh`.
-- Local Pod networking, IPAM, and local service LB remain owned by the cluster's CNI.
-- Global services are exposed as `<service>.<namespace>.mesh.local` with local-cluster preference, health-aware endpoint selection, and cross-cluster failover.
-- Example manifests and Helm values: `configs/examples/mesh.yaml`, `configs/examples/mesh-values.yaml`, `deployments/kubernetes/orchestra-mesh-agent-calico.yaml`, and `deployments/kubernetes/orchestra-mesh-agent-cilium.yaml` (see [Helm Deployment](helm-deployment.md#orchestra-mesh-multi-cluster-multi-cni)).
+- **Provider-neutral adapters (`provider_adapters/`)**: Read-only `CiliumAdapter` and `CalicoAdapter` implement the shared `CniProviderAdapter` trait; Orchestra never modifies Cilium- or Calico-owned eBPF programs, maps, or policy engines.
+- **WireGuard tunnels (`orch-*`)**: Managed independently with X25519 key generation, zero-downtime key rotation, and handshake/counter telemetry feeding health and connectivity state.
+- **Native Rust BGP (`routing/bgpd`)**: Authenticated peering, CIDR overlap rejection (Pod and Service CIDRs), and route programming strictly inside dedicated Linux table `200`.
+- **Isolated eBPF & firewall**: BPF objects are pinned exclusively under `/sys/fs/bpf/orchestra/mesh/{programs,maps,links,pins}` and firewall rules live under `inet orchestra_mesh`.
+- **Global services & default-deny policy**: Services are exposed as `<service>.<namespace>.mesh.local` with local-cluster preference, health-aware failover, and default-deny cross-cluster authorization requiring explicit export and allow policy.
+- **Container image**: Built via `deployments/docker/Dockerfile.mesh` (`--target mesh-runtime`) and `./scripts/build_mesh.sh --image` (or `./setup.sh --mesh-image`). See [Helm Deployment](helm-deployment.md#orchestra-mesh-multi-cluster-multi-cni).
 
 ---
 

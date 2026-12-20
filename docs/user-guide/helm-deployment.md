@@ -108,34 +108,46 @@ helm upgrade orchestra . -n orchestra --set image.tag=0.2.0
 
 ## Uninstall
 
+### Helm Release
 ```bash
 helm uninstall orchestra -n orchestra
 # PVC is retained by default; delete manually if desired:
 kubectl delete pvc -n orchestra -l app.kubernetes.io/name=orchestra
 ```
 
+### Local Host Installation
+```bash
+./setup.sh --uninstall
+# Or directly with optional cleanup flags:
+./scripts/uninstall_orchestra.sh --purge --remove-images --yes
+```
+> `--purge` removes Orchestra-owned data and `/sys/fs/bpf/orchestra/mesh` pins only — it never touches `/sys/fs/bpf/cilium` or `/sys/fs/bpf/calico`.
+
 ## Orchestra Mesh (Multi-Cluster, Multi-CNI)
 
-Enable `orchestra-mesh` on `orchestrad` and deploy the per-cluster mesh agents (`orchestra-mesh:1.1`) into each participating Calico or Cilium cluster:
+Helm deploys the Orchestra Mesh infrastructure (`Mesh` CRD `crds/mesh.yaml`, RBAC, `ConfigMap`, and the least-privilege `orchestra-mesh-agent` `DaemonSet` built from `deployments/docker/Dockerfile.mesh`), while the `Mesh` CRD manifest describes the cluster topology and service exports/imports:
 
 ```bash
-# 1. Build the mesh agent image (if not already present)
+# 1. Build the mesh agent image (Dockerfile.mesh --target mesh-runtime)
 ./scripts/build_mesh.sh --image
+# or:
+./setup.sh --mesh-image
 
-# 2. Deploy/upgrade orchestrad with mesh enabled
+# 2. Deploy/upgrade orchestrad and the least-privilege mesh-agent DaemonSet
 helm upgrade --install orchestra ./deployments/kubernetes/orchestra \
   -f ./deployments/kubernetes/mesh-values.yaml
 
-# 3. Deploy the per-cluster mesh agents
-kubectl --context <mycluster1-ctx> apply -f ./deployments/kubernetes/orchestra-mesh-agent-calico.yaml
-kubectl --context <mycluster2-ctx> apply -f ./deployments/kubernetes/orchestra-mesh-agent-cilium.yaml
+# 3. Apply your Mesh CRD manifest (canonical mesh.orchestra.io/v1alpha1)
+kubectl apply -f ./mymesh.yaml
 
-# 4. Enable, initialize, and join both clusters
+# 4. Enable, initialize, and join participating clusters
 orchestra mesh enable
 orchestra mesh init
-orchestra mesh join mycluster1
-orchestra mesh join mycluster2
+orchestra mesh join cluster-a
+orchestra mesh join cluster-b
 orchestra mesh status
+orchestra mesh routes list
+orchestra mesh connectivity status
 ```
 
 ## CI Values

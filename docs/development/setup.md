@@ -124,6 +124,8 @@ The root [`setup.sh`](../../setup.sh) replaces all manual steps for the common d
 ./setup.sh --daemon           # Configure + start systemd user service
 ./setup.sh --smoke-test       # Create and delete a test cluster
 ./setup.sh --no-ebpf          # Skip eBPF build (faster CI loops)
+./setup.sh --mesh-image       # Build orchestra-mesh:1.1 from Dockerfile.mesh
+./setup.sh --uninstall        # Uninstall service and binaries (scripts/uninstall_orchestra.sh)
 # Build a specific node image version
 ```
 

@@ -74,13 +74,13 @@ Manages individual Kubernetes node containers within a cluster.
 
 | Command | Description |
 |---------|-------------|
-| `
- ' orchestra node list <CLUSTER>` | List nodes: name, role, status, IP |
+| `orchestra node list <CLUSTER>` | List nodes: name, role, status, IP |
 | `orchestra node get <CLUSTER> <NODE>` | Detailed node info |
 | `orchestra node add <CLUSTER> --role <ROLE>` | Add a worker or control-plane node |
 | `orchestra node remove <CLUSTER> <NODE>` | Drain and delete a node |
 | `orchestra node restart <CLUSTER> <NODE>` | Restart a node container |
 | `orchestra node inspect <CLUSTER> <NODE>` | Full node inspection dump |
+| `orchestra node exec [-i] [-t] <NODE> -- <CMD>` | Execute a command inside a node container (also accepts `- <CMD>` or `<CMD>`) |
 
 ```bash
 # List nodes (positional cluster name)
@@ -91,6 +91,9 @@ orchestra node add my-cluster --role worker
 
 # Remove a specific node
 orchestra node remove my-cluster my-cluster-wkr-1
+
+# Open an interactive shell in a node container
+orchestra node exec -it my-cluster-cp-1 -- sh
 ```
 
 ---
@@ -209,8 +212,6 @@ orchestra completion bash  >> ~/.bashrc
 orchestra completion zsh   >> ~/.zshrc
 orchestra completion fish  >> ~/.config/fish/completions/orchestra.fish
 ```
-kubectl config set-cluster $(kubectl config view --minify -o jsonpath='{.clusters[0].name}') --server=https://127.0.0.1:55000
-
 
 ---
 
