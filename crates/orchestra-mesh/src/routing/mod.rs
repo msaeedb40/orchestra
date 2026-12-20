@@ -1,5 +1,7 @@
 //! Cross-cluster routing table management.
 
+pub mod bgpd;
+
 use ipnet::Ipv4Net;
 use orchestra_core::network::CniPlugin;
 use serde::{Deserialize, Serialize};
@@ -19,11 +21,48 @@ pub struct MeshRoute {
 #[derive(Debug, Clone, Default)]
 pub struct RoutingManager {
     routes: Vec<MeshRoute>,
+    pub bgpd: bgpd::BgpDaemon,
 }
 
 impl RoutingManager {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Synchronizes `MeshRoute` entries from `bgpd` Loc-RIB for `source_cluster`.
+    pub fn sync_from_bgpd(&mut self, source_cluster: &str, cni_target: CniPlugin) {
+        self.routes.retain(|r| r.source_cluster != source_cluster);
+        for entry in self.bgpd.rib.loc_rib() {
+            self.routes.push(MeshRoute {
+                source_cluster: source_cluster.to_string(),
+                target_cluster: entry.peer_cluster.clone(),
+                destination_cidr: entry.prefix,
+                next_hop: entry.next_hop,
+                cni_target,
+            });
+        }
+    }
+
+    /// Returns a formatted summary of live BGP sessions and Loc-RIB routes
+    /// suitable for `orchestra mesh routes list`.
+    pub fn bgp_routes_summary(&self) -> Vec<String> {
+        self.bgpd
+            .rib
+            .loc_rib()
+            .into_iter()
+            .map(|r| {
+                let state = self
+                    .bgpd
+                    .peers
+                    .get(&r.peer_cluster)
+                    .map(|p| p.state.to_string())
+                    .unwrap_or_else(|| "Unknown".to_string());
+                format!(
+                    "{} via {} dev {} [bgp={} asn={} path={:?}]",
+                    r.prefix, r.next_hop, r.tunnel_interface, state, r.peer_asn, r.as_path
+                )
+            })
+            .collect()
     }
 
     /// Adds or updates a cross-cluster route.

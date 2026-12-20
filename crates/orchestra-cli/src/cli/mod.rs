@@ -239,6 +239,24 @@ pub enum NodeCommands {
         /// Node name or ID
         node: String,
     },
+
+    /// Execute a command inside a node container (e.g. `orchestra node exec -it <node> -- sh`)
+    Exec {
+        /// Keep stdin open
+        #[arg(short = 'i', long = "interactive")]
+        interactive: bool,
+
+        /// Allocate a pseudo-TTY
+        #[arg(short = 't', long = "tty")]
+        tty: bool,
+
+        /// Node name or container ID
+        node: String,
+
+        /// Command and arguments to execute inside the node container
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true, num_args = 1..)]
+        command: Vec<String>,
+    },
 }
 
 #[derive(Args, Debug)]
@@ -596,5 +614,8 @@ mod tests {
         assert!(Cli::try_parse_from(["orchestra", "mesh", "connectivity", "status"]).is_ok());
         assert!(Cli::try_parse_from(["orchestra", "system", "health"]).is_ok());
         assert!(Cli::try_parse_from(["orchestra", "completion", "bash"]).is_ok());
+        assert!(Cli::try_parse_from(["orchestra", "node", "exec", "-it", "my-node", "--", "sh"]).is_ok());
+        assert!(Cli::try_parse_from(["orchestra", "node", "exec", "-it", "my-node", "-", "sh"]).is_ok());
+        assert!(Cli::try_parse_from(["orchestra", "node", "exec", "-it", "my-node", "sh"]).is_ok());
     }
 }

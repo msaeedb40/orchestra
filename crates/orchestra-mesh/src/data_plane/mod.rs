@@ -3,11 +3,15 @@
 //! Coordinates cross-cluster routing, forwarding, and telemetry hooks
 //! while preserving Cilium and Calico ownership of local CNI eBPF programs.
 
+pub mod firewall;
+pub mod pins;
+
 use crate::conntrack::MeshConntrack;
 use crate::error::MeshError;
 use crate::forwarding::ForwardingEngine;
 use crate::routing::RoutingManager;
 use orchestra_ebpf::{ProgramInfo, ProgramManager, ProgramOwner, ProgramType};
+use std::path::PathBuf;
 
 /// Coordinates mesh dataplane state and Orchestra-owned eBPF hooks.
 #[derive(Debug, Clone, Default)]
@@ -25,9 +29,14 @@ impl MeshDataPlane {
 
     /// Attaches an Orchestra-owned mesh eBPF hook on the given tunnel/gateway interface
     /// without touching Cilium or Calico programs.
-    pub fn attach_mesh_hook(&mut self, interface: &str) -> Result<(), MeshError> {
+    ///
+    /// Also validates that the program pin path lives strictly under
+    /// `/sys/fs/bpf/orchestra/mesh/programs/`.
+    pub fn attach_mesh_hook(&mut self, interface: &str) -> Result<PathBuf, MeshError> {
+        let name = format!("orchestra_mesh_tc_{interface}");
+        let pin_path = pins::program_pin_path(&name)?;
         let info = ProgramInfo {
-            name: format!("orchestra_mesh_tc_{interface}"),
+            name,
             program_type: ProgramType::TcIngress,
             target_interface: interface.to_string(),
             owner: ProgramOwner::Orchestra,
@@ -36,7 +45,8 @@ impl MeshDataPlane {
         };
         self.ebpf_programs
             .register_checked(info)
-            .map_err(|e| MeshError::DataplaneError(e.to_string()))
+            .map_err(|e| MeshError::DataplaneError(e.to_string()))?;
+        Ok(pin_path)
     }
 
     /// Detaches all Orchestra-owned mesh hooks and clears routing/conntrack state.

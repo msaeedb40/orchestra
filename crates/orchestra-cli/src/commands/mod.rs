@@ -34,8 +34,63 @@ pub fn try_handle_local_command(
             Some(Ok(()))
         }
         Commands::Daemon(DaemonArgs { command: d_cmd }) => Some(handle_daemon_command(d_cmd)),
+        Commands::Node(NodeArgs {
+            command:
+                NodeCommands::Exec {
+                    interactive,
+                    tty,
+                    node,
+                    command,
+                },
+        }) => Some(handle_node_exec(*interactive, *tty, node, command)),
         _ => None,
     }
+}
+
+fn normalize_exec_command(command: &[String]) -> &[String] {
+    if command.len() > 1 && command[0] == "-" {
+        &command[1..]
+    } else {
+        command
+    }
+}
+
+fn handle_node_exec(
+    interactive: bool,
+    tty: bool,
+    node: &str,
+    command: &[String],
+) -> Result<(), Box<dyn std::error::Error>> {
+    let cmd_args = normalize_exec_command(command);
+    if cmd_args.is_empty() {
+        return Err("No command specified for node exec".into());
+    }
+
+    let mut proc = std::process::Command::new("docker");
+    proc.arg("exec");
+    if interactive {
+        proc.arg("-i");
+    }
+    if tty {
+        proc.arg("-t");
+    }
+    proc.arg(node);
+    proc.args(cmd_args);
+    proc.stdin(std::process::Stdio::inherit())
+        .stdout(std::process::Stdio::inherit())
+        .stderr(std::process::Stdio::inherit());
+
+    let status = proc
+        .status()
+        .map_err(|e| format!("Failed to execute 'docker exec' on node '{node}': {e}"))?;
+    if !status.success() {
+        return Err(format!(
+            "exec on node '{node}' exited with status {}",
+            status.code().unwrap_or(-1)
+        )
+        .into());
+    }
+    Ok(())
 }
 
 fn handle_config_command(
@@ -458,6 +513,10 @@ pub async fn handle_command(
                     "Node restart requested for '{}/{}' (daemon RPC pending).",
                     cluster, node
                 );
+            }
+
+            NodeCommands::Exec { .. } => {
+                unreachable!("handled locally")
             }
         },
 

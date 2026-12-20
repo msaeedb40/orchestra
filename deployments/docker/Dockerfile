@@ -77,29 +77,6 @@ RUN cargo build --release -p orchestra-cli -p orchestra-daemon -p orchestra-mesh
     strip target/release/orchestra target/release/orchestrad target/release/orchestra-mesh
 
 # ──────────────────────────────────────────────────────────────────────
-# Stage 3a: Orchestra Mesh agent runtime image (`--target mesh-runtime`)
-# ──────────────────────────────────────────────────────────────────────
-FROM debian:bookworm-slim AS mesh-runtime
-
-LABEL org.opencontainers.image.title="Orchestra Mesh Agent" \
-      org.opencontainers.image.description="Orchestra multi-cluster WireGuard + eBPF mesh agent" \
-      org.opencontainers.image.source="https://github.com/msaeedb40/orchestra" \
-      org.opencontainers.image.licenses="Apache-2.0"
-
-RUN apt-get update && apt-get install -y \
-    ca-certificates \
-    iproute2 \
-    iptables \
-    wireguard-tools \
-    && rm -rf /var/lib/apt/lists/*
-
-COPY --from=builder /build/target/release/orchestra-mesh /usr/local/bin/orchestra-mesh
-
-EXPOSE 51820/udp
-
-ENTRYPOINT ["/usr/local/bin/orchestra-mesh"]
-
-# ──────────────────────────────────────────────────────────────────────
 # Stage 3: Minimal runtime image
 # ──────────────────────────────────────────────────────────────────────
 FROM debian:bookworm-slim AS runtime

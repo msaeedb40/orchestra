@@ -63,6 +63,25 @@ impl HealthManager {
         );
     }
 
+    /// Maps WireGuard handshake age (seconds) to cluster health:
+    /// - `<= 180s` => `Healthy`
+    /// - `181..=300s` => `Degraded`
+    /// - `> 300s` or `None` => `Unhealthy`
+    pub fn record_wireguard_handshake(
+        &mut self,
+        cluster_name: &str,
+        handshake_age_secs: Option<u64>,
+        latency_ms: u32,
+    ) -> HealthState {
+        let state = match handshake_age_secs {
+            Some(secs) if secs <= 180 => HealthState::Healthy,
+            Some(secs) if secs <= 300 => HealthState::Degraded,
+            _ => HealthState::Unhealthy,
+        };
+        self.record_cluster_health(cluster_name, state, latency_ms);
+        state
+    }
+
     /// Removes health state for a cluster leaving the mesh.
     pub fn remove_cluster(&mut self, cluster_name: &str) {
         self.clusters.remove(cluster_name);

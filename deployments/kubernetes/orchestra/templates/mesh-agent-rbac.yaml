@@ -1,0 +1,47 @@
+{{- if and .Values.mesh.spec.enabled .Values.mesh.agent.enabled }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "orchestra.fullname" . }}-mesh-agent
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "orchestra.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mesh-agent
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "orchestra.fullname" . }}-mesh-agent
+  labels:
+    {{- include "orchestra.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mesh-agent
+rules:
+  - apiGroups: [""]
+    resources: ["nodes", "services", "endpoints", "namespaces"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["endpointslices"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["mesh.orchestra.io"]
+    resources: ["meshes"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["mesh.orchestra.io"]
+    resources: ["meshes/status"]
+    verbs: ["get", "patch", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "orchestra.fullname" . }}-mesh-agent
+  labels:
+    {{- include "orchestra.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mesh-agent
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "orchestra.fullname" . }}-mesh-agent
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "orchestra.fullname" . }}-mesh-agent
+    namespace: {{ .Release.Namespace }}
+{{- end }}

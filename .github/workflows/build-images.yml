@@ -5,14 +5,16 @@ on:
     paths:
       - 'images/**'
       - 'deployments/docker/Dockerfile'
+      - 'deployments/docker/Dockerfile.mesh'
       - 'scripts/build-node-images.sh'
       - 'scripts/build_mesh.sh'
       - '.github/workflows/build-images.yml'
-    branches: [main]
+    branches: [main, mybuilds]
   pull_request:
     paths:
       - 'images/**'
       - 'deployments/docker/Dockerfile'
+      - 'deployments/docker/Dockerfile.mesh'
       - 'scripts/build-node-images.sh'
       - 'scripts/build_mesh.sh'
       - '.github/workflows/build-images.yml'
@@ -51,9 +53,11 @@ jobs:
       matrix:
         include:
           - name: orchestra-daemon
+            dockerfile: deployments/docker/Dockerfile
             target: runtime
             tag: "1.1"
           - name: orchestra-mesh
+            dockerfile: deployments/docker/Dockerfile.mesh
             target: mesh-runtime
             tag: "1.1"
     steps:
@@ -68,6 +72,6 @@ jobs:
           docker build \
             --target ${{ matrix.target }} \
             --tag ${{ matrix.name }}:${{ matrix.tag }} \
-            -f deployments/docker/Dockerfile \
+            -f ${{ matrix.dockerfile }} \
             .
 

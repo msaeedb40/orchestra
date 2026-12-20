@@ -57,9 +57,9 @@ spec:
               containerPort: 9090
               protocol: TCP
             {{- end }}
-            {{- if .Values.mesh.enabled }}
+            {{- if .Values.mesh.spec.enabled }}
             - name: wireguard
-              containerPort: {{ .Values.mesh.wireguardPort }}
+              containerPort: {{ .Values.mesh.spec.transport.wireguardPort }}
               protocol: UDP
             {{- end }}
           livenessProbe:

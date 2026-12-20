@@ -109,3 +109,38 @@ pub struct ConntrackEntry {
     /// Cumulative byte counter.
     pub byte_count: u64,
 }
+
+/// Key for Orchestra Mesh cross-cluster tunnel forwarding map (pinned under `/sys/fs/bpf/orchestra/mesh/maps/`).
+#[repr(C)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct MeshTunnelKey {
+    /// Remote Pod CIDR network address (IPv4 in network byte order).
+    pub dst_network: u32,
+    /// Prefix length (1..=32).
+    pub prefix_len: u8,
+    pub _pad: [u8; 3],
+}
+
+/// Value for Orchestra Mesh cross-cluster tunnel forwarding map.
+#[repr(C)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct MeshTunnelValue {
+    /// Output WireGuard interface index (`orch-*`).
+    pub ifindex: u32,
+    /// Remote cluster ID assigned by Orchestra Mesh control plane.
+    pub cluster_id: u32,
+    /// Tunnel flags (bit 0: encrypted, bit 1: direct route).
+    pub flags: u32,
+    pub _reserved: u32,
+}
+
+/// Per-cluster cross-cluster telemetry counters maintained by Orchestra Mesh eBPF hooks.
+#[repr(C)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct MeshTelemetryCounters {
+    pub tx_packets: u64,
+    pub tx_bytes: u64,
+    pub rx_packets: u64,
+    pub rx_bytes: u64,
+    pub policy_drops: u64,
+}

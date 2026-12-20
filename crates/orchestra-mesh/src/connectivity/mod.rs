@@ -11,6 +11,9 @@ pub struct ConnectivityStatus {
     pub target_cluster: String,
     pub connected: bool,
     pub rtt_ms: u32,
+    pub rx_bytes: u64,
+    pub tx_bytes: u64,
+    pub last_handshake_age_secs: Option<u64>,
     pub last_verified: DateTime<Utc>,
 }
 
@@ -35,9 +38,39 @@ impl ConnectivityManager {
                 target_cluster: target.to_string(),
                 connected: true,
                 rtt_ms,
+                rx_bytes: 0,
+                tx_bytes: 0,
+                last_handshake_age_secs: None,
                 last_verified: Utc::now(),
             },
         );
+    }
+
+    /// Updates WireGuard counter and handshake telemetry for a link.
+    pub fn update_tunnel_stats(
+        &mut self,
+        source: &str,
+        target: &str,
+        rx_bytes: u64,
+        tx_bytes: u64,
+        handshake_age_secs: Option<u64>,
+    ) {
+        let key = (source.to_string(), target.to_string());
+        let entry = self.links.entry(key).or_insert_with(|| ConnectivityStatus {
+            source_cluster: source.to_string(),
+            target_cluster: target.to_string(),
+            connected: false,
+            rtt_ms: 0,
+            rx_bytes: 0,
+            tx_bytes: 0,
+            last_handshake_age_secs: None,
+            last_verified: Utc::now(),
+        });
+        entry.rx_bytes = rx_bytes;
+        entry.tx_bytes = tx_bytes;
+        entry.last_handshake_age_secs = handshake_age_secs;
+        entry.connected = matches!(handshake_age_secs, Some(secs) if secs <= 300);
+        entry.last_verified = Utc::now();
     }
 
     /// Removes all connectivity records for a cluster.

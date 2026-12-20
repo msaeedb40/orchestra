@@ -131,6 +131,61 @@ impl ServiceDiscovery {
         self.services.get(&Self::key(namespace, service_name))
     }
 
+    /// Returns true if a service is exported by at least one cluster.
+    pub fn is_exported(&self, namespace: &str, service_name: &str) -> bool {
+        self.get(namespace, service_name)
+            .is_some_and(|svc| !svc.exported_by.is_empty())
+    }
+
+    /// Returns true if `consumer_cluster` has explicitly imported the service.
+    pub fn is_imported_by(
+        &self,
+        consumer_cluster: &str,
+        namespace: &str,
+        service_name: &str,
+    ) -> bool {
+        self.imports.iter().any(|imp| {
+            imp.consumer_cluster == consumer_cluster
+                && imp.namespace == namespace
+                && imp.service_name == service_name
+        })
+    }
+
+    /// Parses `<service>.<namespace>.mesh.local` into `(namespace, service_name)`.
+    pub fn parse_mesh_fqdn(fqdn: &str) -> Option<(&str, &str)> {
+        let trimmed = fqdn.trim_end_matches('.');
+        let rest = trimmed.strip_suffix(".mesh.local")?;
+        let (service, namespace) = rest.split_once('.')?;
+        if service.is_empty() || namespace.is_empty() || namespace.contains('.') {
+            return None;
+        }
+        Some((namespace, service))
+    }
+
+    /// Resolves `<service>.<namespace>.mesh.local` to a healthy endpoint with
+    /// local-cluster preference and cross-cluster failover.
+    pub fn resolve_fqdn(
+        &self,
+        fqdn: &str,
+        local_cluster: &str,
+        health: &crate::health::HealthManager,
+    ) -> Option<&MeshEndpoint> {
+        let (namespace, service_name) = Self::parse_mesh_fqdn(fqdn)?;
+        let svc = self.get(namespace, service_name)?;
+        // Prefer healthy local endpoint first.
+        if let Some(local_ep) = svc.endpoints.iter().find(|ep| {
+            ep.cluster_name == local_cluster
+                && ep.healthy
+                && health.is_cluster_available(&ep.cluster_name)
+        }) {
+            return Some(local_ep);
+        }
+        // Failover to any healthy remote endpoint.
+        svc.endpoints.iter().find(|ep| {
+            ep.healthy && health.is_cluster_available(&ep.cluster_name)
+        })
+    }
+
     /// Lists all registered global services sorted by FQDN.
     pub fn list(&self) -> Vec<&GlobalService> {
         let mut items: Vec<&GlobalService> = self.services.values().collect();

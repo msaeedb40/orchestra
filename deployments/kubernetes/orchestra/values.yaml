@@ -63,26 +63,64 @@ ebpf:
   bpfFsPath: "/sys/fs/bpf"
   modulesPath: "/lib/modules"
 
-# Orchestra Mesh multi-cluster networking
+# Orchestra Mesh multi-cluster networking (canonical Mesh CRD alignment).
+# Infrastructure is deployed by Helm; topology and peers are described by the Mesh CRD.
 mesh:
-  enabled: true
-  wireguardPort: 51820
-  trustDomain: "mesh.local"
-  tunnelInterface: ""
-  clusters:
-    - src_cluster: ""
-      src_cni: ""
-      src_cluster_ip: ""
-      src_service_cidr: ""
-      src_import: []
-      src_export: []
-
-    - dst_cluster: ""
-      dst_cni: ""
-      dst_cluster_ip: ""
-      dst_service_cidr: ""
-      dst_import: []
-      dst_export: []
+  spec:
+    enabled: true
+    transport:
+      type: WireGuard
+      wireguardPort: 51820
+      tunnelInterface: "orch-wg0"
+    security:
+      trustDomain: "mesh.local"
+      mutualTLS: true
+      encryption: true
+  # Optional cluster entries matching Mesh.spec.clusters[] canonical schema
+  clusters: []
+    # - name: "cluster-a"
+    #   cni: "cilium"
+    #   endpoint:
+    #     address: "192.168.1.10"
+    #     port: 51820
+    #   networking:
+    #     podCIDR:
+    #       - "10.10.0.0/16"
+    #     serviceCIDR: "10.96.0.0/12"
+    #   services:
+    #     import: []
+    #     export: []
+  # Per-cluster Orchestra Mesh Agent (built from deployments/docker/Dockerfile.mesh)
+  agent:
+    enabled: true
+    clusterName: "default"
+    cni: "cilium"
+    image:
+      repository: orchestra-mesh
+      pullPolicy: IfNotPresent
+      tag: "1.1"
+    # Least-privilege Linux capabilities (no privileged: true)
+    securityContext:
+      privileged: false
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+          - ALL
+        add:
+          - NET_ADMIN
+          - BPF
+          - PERFMON
+          - IPC_LOCK
+    resources:
+      limits:
+        cpu: 500m
+        memory: 512Mi
+      requests:
+        cpu: 100m
+        memory: 128Mi
+    nodeSelector: {}
+    tolerations: []
+    affinity: {}
 
 # Security and observability subsystems
 security:

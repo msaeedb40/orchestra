@@ -34,4 +34,10 @@ pub enum MeshError {
 
     #[error("eBPF dataplane error: {0}")]
     DataplaneError(String),
+
+    #[error("Provider adapter error: {0}")]
+    ProviderError(String),
+
+    #[error("BGP routing error: {0}")]
+    BgpError(String),
 }

@@ -11,9 +11,10 @@ data:
   ORCHESTRAD_DB_PATH: {{ .Values.daemon.dbPath | quote }}
   ORCHESTRA_SECURITY_ENABLED: {{ .Values.security.enabled | quote }}
   ORCHESTRA_OBSERVABILITY_ENABLED: {{ .Values.observability.enabled | quote }}
-  ORCHESTRA_MESH_ENABLED: {{ .Values.mesh.enabled | quote }}
-  ORCHESTRA_MESH_TRUST_DOMAIN: {{ .Values.mesh.trustDomain | quote }}
-  ORCHESTRA_MESH_WIREGUARD_PORT: {{ .Values.mesh.wireguardPort | quote }}
+  ORCHESTRA_MESH_ENABLED: {{ .Values.mesh.spec.enabled | quote }}
+  ORCHESTRA_MESH_TRUST_DOMAIN: {{ .Values.mesh.spec.security.trustDomain | quote }}
+  ORCHESTRA_MESH_WIREGUARD_PORT: {{ .Values.mesh.spec.transport.wireguardPort | quote }}
+  ORCHESTRA_MESH_TUNNEL_INTERFACE: {{ .Values.mesh.spec.transport.tunnelInterface | quote }}
   {{- if eq .Values.docker.mode "socket" }}
   DOCKER_HOST: {{ printf "unix://%s" .Values.docker.socketPath | quote }}
   {{- else if eq .Values.docker.mode "tcp" }}

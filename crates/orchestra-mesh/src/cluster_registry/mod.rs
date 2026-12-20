@@ -69,6 +69,15 @@ impl ClusterRegistry {
                     ),
                 });
             }
+            if cidr_overlaps(existing.service_cidr, entry.service_cidr) {
+                return Err(MeshError::CidrConflict {
+                    cluster: entry.name,
+                    reason: format!(
+                        "service CIDR {} overlaps with cluster '{}' ({})",
+                        entry.service_cidr, existing.name, existing.service_cidr
+                    ),
+                });
+            }
         }
 
         self.clusters.insert(entry.name.clone(), entry);

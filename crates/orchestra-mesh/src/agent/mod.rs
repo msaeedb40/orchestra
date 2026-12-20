@@ -2,10 +2,13 @@
 
 use crate::data_plane::MeshDataPlane;
 use crate::error::MeshError;
+use crate::provider_adapters::{
+    CompatibilityReport, CniProviderAdapter, detect_provider_with_adapter,
+};
 use crate::service_discovery::MeshEndpoint;
 use orchestra_core::network::CniPlugin;
 use serde::{Deserialize, Serialize};
-use tracing::info;
+use tracing::{info, warn};
 
 /// Runs inside each participating Kubernetes cluster to coordinate
 /// local CNI endpoints with the Orchestra Mesh control plane.
@@ -21,6 +24,7 @@ pub struct MeshAgentConfig {
 pub struct MeshAgent {
     pub config: MeshAgentConfig,
     pub dataplane: MeshDataPlane,
+    pub last_compatibility_report: Option<CompatibilityReport>,
     pub running: bool,
 }
 
@@ -29,12 +33,45 @@ impl MeshAgent {
         Self {
             config,
             dataplane: MeshDataPlane::new(),
+            last_compatibility_report: None,
             running: false,
         }
     }
 
-    /// Starts the mesh agent and attaches Orchestra's mesh eBPF hook.
+    /// Resolves the read-only CNI provider adapter configured for this agent.
+    pub fn provider_adapter(&self) -> Result<Box<dyn CniProviderAdapter>, MeshError> {
+        detect_provider_with_adapter(Some(self.config.cni)).ok_or_else(|| {
+            MeshError::ProviderError(format!(
+                "no provider adapter available for CNI {:?}",
+                self.config.cni
+            ))
+        })
+    }
+
+    /// Runs read-only compatibility validation against the configured CNI provider.
+    pub fn check_compatibility(&mut self) -> Result<CompatibilityReport, MeshError> {
+        let adapter = self.provider_adapter()?;
+        let report = adapter.validate_compatibility()?;
+        self.last_compatibility_report = Some(report.clone());
+        Ok(report)
+    }
+
+    /// Starts the mesh agent, validates CNI coexistence, and attaches Orchestra's mesh eBPF hook.
     pub fn start(&mut self) -> Result<(), MeshError> {
+        let report = self.check_compatibility()?;
+        if !report.compatible {
+            warn!(
+                cluster = %self.config.cluster_name,
+                cni = ?self.config.cni,
+                issues = report.issues.len(),
+                "CNI compatibility check reported errors"
+            );
+            return Err(MeshError::ProviderError(format!(
+                "cluster '{}' CNI {:?} failed compatibility check",
+                self.config.cluster_name, self.config.cni
+            )));
+        }
+
         self.dataplane
             .attach_mesh_hook(&self.config.tunnel_interface)?;
         self.running = true;

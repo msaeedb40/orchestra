@@ -4,9 +4,18 @@
 #     -f ./orchestra/deployments/kubernetes/mesh-values.yaml
 
 mesh:
-  enabled: true
-  wireguardPort: 51820
-  trustDomain: "mesh.local"
+  spec:
+    enabled: true
+    transport:
+      type: WireGuard
+      wireguardPort: 51820
+      tunnelInterface: "orch-wg0"
+    security:
+      trustDomain: "mesh.local"
+      mutualTLS: true
+      encryption: true
+  agent:
+    enabled: true
 
 ebpf:
   enabled: true

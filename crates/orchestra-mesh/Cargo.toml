@@ -22,3 +22,6 @@ ipnet = { workspace = true }
 orchestra-common = { workspace = true }
 orchestra-core = { workspace = true }
 orchestra-ebpf = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = { workspace = true }

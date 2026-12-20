@@ -31,7 +31,7 @@ pub struct PolicyManager {
 
 impl Default for PolicyManager {
     fn default() -> Self {
-        Self::new(PolicyAction::Allow)
+        Self::new(PolicyAction::Deny)
     }
 }
 
@@ -41,6 +41,36 @@ impl PolicyManager {
             default_action,
             policies: Vec::new(),
         }
+    }
+
+    /// Returns the default policy action applied when no explicit rule matches.
+    pub fn default_action(&self) -> PolicyAction {
+        self.default_action
+    }
+
+    /// Evaluates cross-cluster policy while also enforcing that the target service
+    /// is explicitly exported before authorizing access.
+    pub fn authorize_exported(
+        &self,
+        source_cluster: &str,
+        source_namespace: &str,
+        target_cluster: &str,
+        target_namespace: &str,
+        target_service: &str,
+        is_exported: bool,
+    ) -> Result<(), MeshError> {
+        if !is_exported {
+            return Err(MeshError::PolicyDenied(format!(
+                "Default deny (unexported service): {source_cluster}/{source_namespace} -> {target_cluster}/{target_namespace}/{target_service}"
+            )));
+        }
+        self.authorize(
+            source_cluster,
+            source_namespace,
+            target_cluster,
+            target_namespace,
+            target_service,
+        )
     }
 
     /// Adds or replaces a policy rule by name.

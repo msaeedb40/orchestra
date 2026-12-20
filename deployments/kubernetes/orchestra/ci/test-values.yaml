@@ -19,28 +19,54 @@ ebpf:
   enabled: true
 
 mesh:
-  enabled: true
-  wireguardPort: 51820
-  trustDomain: "mesh.local"
-  tunnelInterface: "orch-wg0"
+  spec:
+    enabled: true
+    transport:
+      type: WireGuard
+      wireguardPort: 51820
+      tunnelInterface: "orch-wg0"
+    security:
+      trustDomain: "mesh.local"
+      mutualTLS: true
+      encryption: true
+  agent:
+    enabled: true
+    clusterName: "mycluster1"
+    cni: "calico"
   clusters:
-    - src_cluster: "mycluster1"
-      src_cni: "calico"
-      src_cluster_ip: "10.8.0.1"
-      src_service_cidr: "10.96.0.0/12"
-      src_import:
-        - "checkout.payments.mesh.local"
-      src_export:
-        - "api.default.mesh.local"
+    - name: "mycluster1"
+      cni: "calico"
+      endpoint:
+        address: "10.8.0.1"
+        port: 51820
+      networking:
+        podCIDR:
+          - "10.10.0.0/16"
+        serviceCIDR: "10.96.0.0/12"
+      services:
+        import:
+          - namespace: "payments"
+            name: "checkout"
+        export:
+          - namespace: "default"
+            name: "api"
 
-    - dst_cluster: "mycluster2"
-      dst_cni: "cilium"
-      dst_cluster_ip: "10.18.0.1"
-      dst_service_cidr: "10.97.0.0/12"
-      dst_import:
-        - "api.default.mesh.local"
-      dst_export:
-        - "checkout.payments.mesh.local"
+    - name: "mycluster2"
+      cni: "cilium"
+      endpoint:
+        address: "10.18.0.1"
+        port: 51820
+      networking:
+        podCIDR:
+          - "10.20.0.0/16"
+        serviceCIDR: "10.112.0.0/12"
+      services:
+        import:
+          - namespace: "default"
+            name: "api"
+        export:
+          - namespace: "payments"
+            name: "checkout"
 
 persistence:
   enabled: false

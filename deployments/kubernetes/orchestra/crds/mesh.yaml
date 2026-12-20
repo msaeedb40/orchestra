@@ -1,0 +1,203 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: meshes.mesh.orchestra.io
+spec:
+  group: mesh.orchestra.io
+  scope: Namespaced
+  names:
+    plural: meshes
+    singular: mesh
+    kind: Mesh
+    shortNames:
+      - omesh
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Enabled
+          type: boolean
+          jsonPath: .spec.enabled
+        - name: TrustDomain
+          type: string
+          jsonPath: .spec.security.trustDomain
+        - name: WGPort
+          type: integer
+          jsonPath: .spec.transport.wireguardPort
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required:
+                - enabled
+              properties:
+                enabled:
+                  type: boolean
+                transport:
+                  type: object
+                  properties:
+                    type:
+                      type: string
+                      enum:
+                        - WireGuard
+                      default: WireGuard
+                    wireguardPort:
+                      type: integer
+                      minimum: 1
+                      maximum: 65535
+                      default: 51820
+                    tunnelInterface:
+                      type: string
+                      default: ""
+                security:
+                  type: object
+                  properties:
+                    trustDomain:
+                      type: string
+                      default: mesh.local
+                    mutualTLS:
+                      type: boolean
+                      default: true
+                    encryption:
+                      type: boolean
+                      default: true
+                clusters:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                      - name
+                      - cni
+                      - endpoint
+                      - networking
+                    properties:
+                      name:
+                        type: string
+                      cni:
+                        type: string
+                        enum:
+                          - cilium
+                          - calico
+                      endpoint:
+                        type: object
+                        required:
+                          - address
+                        properties:
+                          address:
+                            type: string
+                          port:
+                            type: integer
+                            minimum: 1
+                            maximum: 65535
+                            default: 51820
+                      networking:
+                        type: object
+                        required:
+                          - podCIDR
+                          - serviceCIDR
+                        properties:
+                          podCIDR:
+                            type: array
+                            items:
+                              type: string
+                          serviceCIDR:
+                            type: string
+                      services:
+                        type: object
+                        properties:
+                          export:
+                            type: array
+                            items:
+                              type: object
+                              required:
+                                - namespace
+                                - name
+                              properties:
+                                namespace:
+                                  type: string
+                                name:
+                                  type: string
+                          import:
+                            type: array
+                            items:
+                              type: object
+                              required:
+                                - namespace
+                                - name
+                              properties:
+                                namespace:
+                                  type: string
+                                name:
+                                  type: string
+                routing:
+                  type: object
+                  properties:
+                    mode:
+                      type: string
+                      enum:
+                        - FullMesh
+                        - HubSpoke
+                      default: FullMesh
+                    localPreference:
+                      type: boolean
+                      default: true
+                    automaticRouteDiscovery:
+                      type: boolean
+                      default: true
+                serviceDiscovery:
+                  type: object
+                  properties:
+                    enabled:
+                      type: boolean
+                      default: true
+                    domain:
+                      type: string
+                      default: mesh.local
+                    healthAware:
+                      type: boolean
+                      default: true
+                    failover:
+                      type: boolean
+                      default: true
+                observability:
+                  type: object
+                  properties:
+                    enabled:
+                      type: boolean
+                      default: true
+                    metrics:
+                      type: boolean
+                      default: true
+                    tracing:
+                      type: boolean
+                      default: true
+            status:
+              type: object
+              properties:
+                connectedClusters:
+                  type: integer
+                activeTunnels:
+                  type: integer
+                establishedBgpSessions:
+                  type: integer
+                conditions:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                      status:
+                        type: string
+                      reason:
+                        type: string
+                      message:
+                        type: string

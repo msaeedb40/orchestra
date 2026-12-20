@@ -20,6 +20,7 @@
 #   --all           Run complete setup flow (default if no flags given)
 #   --no-ebpf       Skip eBPF kernel program build (faster for dev)
 #   --mesh-image    Build orchestra-mesh:1.1 container image
+#   --uninstall     Uninstall Orchestra (scripts/uninstall_orchestra.sh)
 #   --node-version  Node image version to build (default: 1.37.1, or "all")
 #   --debug         Build/install in debug mode instead of release
 #   -h, --help      Display this help message
@@ -52,6 +53,7 @@ DO_SMOKE=0
 DO_INSTALL_CNI=0
 DO_EBPF=1
 DO_MESH_IMAGE=0
+DO_UNINSTALL=0
 BUILD_MODE="release"
 NODE_VERSION="1.37.1"
 CNI_PROVIDER="cilium"
@@ -114,6 +116,10 @@ while [[ $# -gt 0 ]]; do
             DO_MESH_IMAGE=1
             shift
             ;;
+        --uninstall)
+            DO_UNINSTALL=1
+            shift
+            ;;
         --node-version)
             NODE_VERSION="$2"
             shift 2
@@ -156,6 +162,20 @@ detect_docker() {
     fi
 }
 detect_docker
+
+build_mesh_image() {
+    if [[ $DO_MESH_IMAGE -eq 1 ]]; then
+        info "Building mesh container image orchestra-mesh:1.1..."
+        "${ROOT_DIR}/scripts/build_mesh.sh" --image
+    fi
+}
+
+# ── 1b. Uninstall (early exit) ───────────────────────────────────────
+if [[ $DO_UNINSTALL -eq 1 ]]; then
+    info "Running Orchestra uninstaller..."
+    "${ROOT_DIR}/scripts/uninstall_orchestra.sh"
+    exit 0
+fi
 
 # ── 2. Dependencies Auto-install ─────────────────────────────────────
 if [[ $DO_DEPS -eq 1 ]]; then
@@ -231,13 +251,15 @@ if [[ $DO_BUILD -eq 1 ]]; then
             info "Node image orchestra-node:${NODE_VERSION} already present in Docker."
         fi
 
-        if [[ $DO_MESH_IMAGE -eq 1 ]]; then
-            info "Building mesh container image orchestra-mesh:1.1..."
-            "${ROOT_DIR}/scripts/build_mesh.sh" --image
-        fi
+        build_mesh_image
     fi
 
     success "Build completed successfully."
+fi
+
+# Allow standalone `./setup.sh --mesh-image` without requiring --build
+if [[ $DO_BUILD -eq 0 && $DO_MESH_IMAGE -eq 1 ]]; then
+    build_mesh_image
 fi
 
 # ── 5. Install ───────────────────────────────────────────────────────

@@ -1,0 +1,70 @@
+{{- if and .Values.mesh.spec.enabled .Values.mesh.agent.enabled }}
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ include "orchestra.fullname" . }}-mesh-agent
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "orchestra.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mesh-agent
+spec:
+  selector:
+    matchLabels:
+      {{- include "orchestra.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: mesh-agent
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/mesh-agent-configmap.yaml") . | sha256sum }}
+      labels:
+        {{- include "orchestra.labels" . | nindent 8 }}
+        app.kubernetes.io/component: mesh-agent
+    spec:
+      serviceAccountName: {{ include "orchestra.fullname" . }}-mesh-agent
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: orchestra-mesh-agent
+          image: "{{ .Values.mesh.agent.image.repository }}:{{ .Values.mesh.agent.image.tag }}"
+          imagePullPolicy: {{ .Values.mesh.agent.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.mesh.agent.securityContext | nindent 12 }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "orchestra.fullname" . }}-mesh-agent
+          ports:
+            - name: wireguard
+              containerPort: {{ .Values.mesh.spec.transport.wireguardPort }}
+              hostPort: {{ .Values.mesh.spec.transport.wireguardPort }}
+              protocol: UDP
+          resources:
+            {{- toYaml .Values.mesh.agent.resources | nindent 12 }}
+          volumeMounts:
+            {{- if .Values.ebpf.enabled }}
+            - name: bpf-fs
+              mountPath: {{ .Values.ebpf.bpfFsPath }}
+            {{- end }}
+      volumes:
+        {{- if .Values.ebpf.enabled }}
+        - name: bpf-fs
+          hostPath:
+            path: {{ .Values.ebpf.bpfFsPath }}
+            type: Directory
+        {{- end }}
+      {{- with .Values.mesh.agent.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.mesh.agent.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.mesh.agent.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}
