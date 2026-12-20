@@ -21,8 +21,7 @@ async fn main() {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(51820);
-    let topology =
-        std::env::var("ORCHESTRA_MESH_TOPOLOGY").unwrap_or_else(|_| "node".to_string());
+    let topology = std::env::var("ORCHESTRA_MESH_TOPOLOGY").unwrap_or_else(|_| "node".to_string());
     let reconcile_secs: u64 = std::env::var("ORCHESTRA_RECONCILE_INTERVAL_SECS")
         .ok()
         .and_then(|v| v.parse().ok())

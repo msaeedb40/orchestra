@@ -51,9 +51,9 @@ impl WireGuardKeyPair {
             .spawn()
             .map_err(|e| MeshError::TunnelError(format!("failed to invoke wg pubkey: {e}")))?;
         if let Some(stdin) = pub_child.stdin.as_mut() {
-            stdin
-                .write_all(private_key.as_bytes())
-                .map_err(|e| MeshError::TunnelError(format!("failed to pipe key to wg pubkey: {e}")))?;
+            stdin.write_all(private_key.as_bytes()).map_err(|e| {
+                MeshError::TunnelError(format!("failed to pipe key to wg pubkey: {e}"))
+            })?;
         }
         let pub_out = pub_child
             .wait_with_output()

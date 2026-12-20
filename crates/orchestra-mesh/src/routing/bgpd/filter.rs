@@ -97,10 +97,9 @@ impl RouteFilter {
         }
 
         if !policy.allowed_prefixes.is_empty()
-            && !policy
-                .allowed_prefixes
-                .iter()
-                .any(|allowed| allowed.contains(&prefix.network()) && prefix.prefix_len() >= allowed.prefix_len())
+            && !policy.allowed_prefixes.iter().any(|allowed| {
+                allowed.contains(&prefix.network()) && prefix.prefix_len() >= allowed.prefix_len()
+            })
         {
             return Err(MeshError::BgpError(format!(
                 "peer '{peer_cluster}' is not authorized to advertise {prefix}"

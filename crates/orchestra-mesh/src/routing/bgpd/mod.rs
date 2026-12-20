@@ -89,7 +89,11 @@ impl BgpDaemon {
     }
 
     /// Advances a peer's BGP FSM by applying `event`.
-    pub fn apply_event(&mut self, peer_cluster: &str, event: BgpEvent) -> Result<BgpState, MeshError> {
+    pub fn apply_event(
+        &mut self,
+        peer_cluster: &str,
+        event: BgpEvent,
+    ) -> Result<BgpState, MeshError> {
         let peer = self
             .peers
             .get_mut(peer_cluster)
@@ -125,7 +129,9 @@ impl BgpDaemon {
                 self.peers
                     .get(peer_cluster)
                     .map(|p| p.state)
-                    .ok_or_else(|| MeshError::BgpError(format!("unknown BGP peer '{peer_cluster}'")))
+                    .ok_or_else(|| {
+                        MeshError::BgpError(format!("unknown BGP peer '{peer_cluster}'"))
+                    })
             }
         }
     }

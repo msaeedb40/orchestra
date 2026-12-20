@@ -178,8 +178,10 @@ mod tests {
         };
         use crate::provider_adapters::interface::CniProviderAdapter;
 
-        let adapters: Vec<Box<dyn CniProviderAdapter>> =
-            vec![Box::new(CiliumAdapter::new()), Box::new(CalicoAdapter::new())];
+        let adapters: Vec<Box<dyn CniProviderAdapter>> = vec![
+            Box::new(CiliumAdapter::new()),
+            Box::new(CalicoAdapter::new()),
+        ];
 
         for adapter in adapters {
             let caps = adapter.capabilities().unwrap();
@@ -229,10 +231,7 @@ orch-wg0\t0000140A\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0
         let routes = parse_proc_net_route(sample);
         assert_eq!(routes.len(), 2);
         assert_eq!(routes[0].destination.to_string(), "0.0.0.0/0");
-        assert_eq!(
-            routes[0].gateway.unwrap().to_string(),
-            "172.17.0.1"
-        );
+        assert_eq!(routes[0].gateway.unwrap().to_string(), "172.17.0.1");
         assert_eq!(routes[1].destination.to_string(), "10.20.0.0/16");
         assert!(routes[1].gateway.is_none());
         assert_eq!(routes[1].output_interface.as_deref(), Some("orch-wg0"));
@@ -533,7 +532,13 @@ peerPubKeyBase64=\t(none)\t192.168.2.10:51820\t10.20.0.0/16\t1700000000\t4096\t8
         assert_eq!(policy.default_action(), PolicyAction::Deny);
         assert!(
             policy
-                .authorize("cluster-a", "frontend", "cluster-b", "payments", "payment-api")
+                .authorize(
+                    "cluster-a",
+                    "frontend",
+                    "cluster-b",
+                    "payments",
+                    "payment-api"
+                )
                 .is_err()
         );
 

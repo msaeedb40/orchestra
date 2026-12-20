@@ -3,7 +3,7 @@
 use crate::data_plane::MeshDataPlane;
 use crate::error::MeshError;
 use crate::provider_adapters::{
-    CompatibilityReport, CniProviderAdapter, detect_provider_with_adapter,
+    CniProviderAdapter, CompatibilityReport, detect_provider_with_adapter,
 };
 use crate::service_discovery::MeshEndpoint;
 use orchestra_core::network::CniPlugin;

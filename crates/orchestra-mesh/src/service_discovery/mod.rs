@@ -181,9 +181,9 @@ impl ServiceDiscovery {
             return Some(local_ep);
         }
         // Failover to any healthy remote endpoint.
-        svc.endpoints.iter().find(|ep| {
-            ep.healthy && health.is_cluster_available(&ep.cluster_name)
-        })
+        svc.endpoints
+            .iter()
+            .find(|ep| ep.healthy && health.is_cluster_available(&ep.cluster_name))
     }
 
     /// Lists all registered global services sorted by FQDN.

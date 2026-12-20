@@ -33,10 +33,34 @@ fn test_four_cluster_heterogeneous_mesh_end_to_end() {
     mesh.init().unwrap();
 
     let clusters = [
-        ("cluster-a", CniPlugin::Cilium, "10.10.0.0/16", "10.96.0.0/12", [192, 168, 1, 10]),
-        ("cluster-b", CniPlugin::Calico, "10.20.0.0/16", "10.112.0.0/12", [192, 168, 2, 10]),
-        ("cluster-c", CniPlugin::Cilium, "10.30.0.0/16", "10.128.0.0/12", [192, 168, 3, 10]),
-        ("cluster-d", CniPlugin::Calico, "10.40.0.0/16", "10.144.0.0/12", [192, 168, 4, 10]),
+        (
+            "cluster-a",
+            CniPlugin::Cilium,
+            "10.10.0.0/16",
+            "10.96.0.0/12",
+            [192, 168, 1, 10],
+        ),
+        (
+            "cluster-b",
+            CniPlugin::Calico,
+            "10.20.0.0/16",
+            "10.112.0.0/12",
+            [192, 168, 2, 10],
+        ),
+        (
+            "cluster-c",
+            CniPlugin::Cilium,
+            "10.30.0.0/16",
+            "10.128.0.0/12",
+            [192, 168, 3, 10],
+        ),
+        (
+            "cluster-d",
+            CniPlugin::Calico,
+            "10.40.0.0/16",
+            "10.144.0.0/12",
+            [192, 168, 4, 10],
+        ),
     ];
 
     for (name, cni, pod_cidr, svc_cidr, ip) in clusters {
@@ -80,8 +104,10 @@ fn test_four_cluster_heterogeneous_mesh_end_to_end() {
     ));
 
     // 2. Provider adapters report compatible without requiring native CNI mesh or mutating CNI.
-    let adapters: Vec<Box<dyn CniProviderAdapter>> =
-        vec![Box::new(CiliumAdapter::new()), Box::new(CalicoAdapter::new())];
+    let adapters: Vec<Box<dyn CniProviderAdapter>> = vec![
+        Box::new(CiliumAdapter::new()),
+        Box::new(CalicoAdapter::new()),
+    ];
     for adapter in adapters {
         assert!(!adapter.capabilities().unwrap().requires_provider_mesh);
         let report = adapter.validate_compatibility().unwrap();

@@ -64,7 +64,10 @@ pub fn ensure_pin_dirs_under(base_root: &Path) -> Result<(), MeshError> {
     for sub in ["programs", "maps", "links", "pins"] {
         let dir = base_root.join(sub);
         fs::create_dir_all(&dir).map_err(|e| {
-            MeshError::DataplaneError(format!("failed to create BPF pin dir {}: {e}", dir.display()))
+            MeshError::DataplaneError(format!(
+                "failed to create BPF pin dir {}: {e}",
+                dir.display()
+            ))
         })?;
     }
     Ok(())

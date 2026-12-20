@@ -61,7 +61,10 @@ pub struct BgpUpdate {
 }
 
 /// Encodes a minimal RFC 4271 header for the given message type and payload length.
-pub fn encode_header(msg_type: BgpMessageType, payload_len: usize) -> Result<[u8; BGP_HEADER_LEN], MeshError> {
+pub fn encode_header(
+    msg_type: BgpMessageType,
+    payload_len: usize,
+) -> Result<[u8; BGP_HEADER_LEN], MeshError> {
     let total_len = BGP_HEADER_LEN
         .checked_add(payload_len)
         .ok_or_else(|| MeshError::BgpError("BGP message length overflow".to_string()))?;

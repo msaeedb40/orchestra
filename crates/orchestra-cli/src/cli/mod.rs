@@ -614,8 +614,13 @@ mod tests {
         assert!(Cli::try_parse_from(["orchestra", "mesh", "connectivity", "status"]).is_ok());
         assert!(Cli::try_parse_from(["orchestra", "system", "health"]).is_ok());
         assert!(Cli::try_parse_from(["orchestra", "completion", "bash"]).is_ok());
-        assert!(Cli::try_parse_from(["orchestra", "node", "exec", "-it", "my-node", "--", "sh"]).is_ok());
-        assert!(Cli::try_parse_from(["orchestra", "node", "exec", "-it", "my-node", "-", "sh"]).is_ok());
+        assert!(
+            Cli::try_parse_from(["orchestra", "node", "exec", "-it", "my-node", "--", "sh"])
+                .is_ok()
+        );
+        assert!(
+            Cli::try_parse_from(["orchestra", "node", "exec", "-it", "my-node", "-", "sh"]).is_ok()
+        );
         assert!(Cli::try_parse_from(["orchestra", "node", "exec", "-it", "my-node", "sh"]).is_ok());
     }
 }
