@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-ARG RUST_VERSION=1.100.1
+ARG RUST_VERSION=1.99.1
 ARG DEBIAN_CODENAME=bookworm
 
 # ---------------------------------------------------------------------------
@@ -37,9 +37,24 @@ RUN find crates -name Cargo.toml -exec sh -c \
          printf "fn main() {}\n" > "$dir/src/main.rs"; \
          printf "" > "$dir/src/lib.rs"' _ {} \; \
     && mkdir -p tests/src benches/src ebpf/orchestra-ebpf-common/src \
+             benches/benches \
+             tests/tests/integration tests/tests/networking tests/tests/ebpf tests/tests/e2e \
     && printf "" > tests/src/lib.rs \
     && printf "" > benches/src/lib.rs \
     && printf "" > ebpf/orchestra-ebpf-common/src/lib.rs \
+    && touch benches/benches/ebpf_maps.rs \
+          benches/benches/ipam.rs \
+          benches/benches/config_parsing.rs \
+          benches/benches/kubeadm_generation.rs \
+          tests/tests/integration/daemon_api.rs \
+          tests/tests/integration/docker_runtime.rs \
+          tests/tests/integration/kubernetes_bootstrap.rs \
+          tests/tests/integration/storage.rs \
+          tests/tests/networking/service_lb.rs \
+          tests/tests/networking/cni_compatibility.rs \
+          tests/tests/ebpf/map_operations.rs \
+          tests/tests/ebpf/program_loading.rs \
+          tests/tests/e2e/cluster_lifecycle.rs \
     && cargo fetch --locked
 
 # Copy real sources for orchestra-mesh and its transitive workspace dependencies
