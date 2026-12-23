@@ -3,7 +3,7 @@ replicaCount: 1
 
 image:
   repository: orchestra-daemon
-  tag: "latest"
+  tag: "1.1"
   pullPolicy: IfNotPresent
 
 daemon:
@@ -24,7 +24,7 @@ mesh:
     transport:
       type: WireGuard
       wireguardPort: 51820
-      tunnelInterface: "orch-wg0"
+      tunnelInterface: "orch-net0"
     security:
       trustDomain: "mesh.local"
       mutualTLS: true
@@ -68,6 +68,18 @@ mesh:
           - namespace: "payments"
             name: "checkout"
 
+# Optional provider-mesh federation (disabled by default in CI)
+community_mesh:
+  enabled: false
+  vrfTable: 300
+  gateway:
+    enabled: false
+    wireguard:
+      enabled: false
+      port: 51821
+  domains: []
+  routeAuthorization: []
+
 persistence:
   enabled: false
 
@@ -81,4 +93,6 @@ resources:
 
 metrics:
   enabled: false
+  serviceMonitor:
+    enabled: false
 
