@@ -13,6 +13,81 @@ use std::process::Command;
 /// Prevents mutating the host `main` table (254) or CNI-owned tables.
 pub const ORCHESTRA_ROUTE_TABLE: u32 = 200;
 
+/// Policy-routing rule priority for Orchestra Mesh routes.
+/// Placed between `local` (100) and `main` (32766) to avoid colliding with
+/// Cilium's fwmark rule (priority 9) or the default kernel tables.
+pub const ORCHESTRA_RULE_PRIORITY: u32 = 200;
+
+/// Returns true if `ip rule show` output already contains a rule routing `destination`
+/// into `ORCHESTRA_ROUTE_TABLE` at `ORCHESTRA_RULE_PRIORITY`.
+pub fn rule_matches_orchestra_table(ip_rule_output: &str, destination: Ipv4Net) -> bool {
+    let dest = destination.to_string();
+    let table_token = format!("lookup {ORCHESTRA_ROUTE_TABLE}");
+    let prio_prefix = format!("{ORCHESTRA_RULE_PRIORITY}:");
+
+    ip_rule_output.lines().any(|line| {
+        let trimmed = line.trim();
+        trimmed.starts_with(&prio_prefix)
+            && trimmed.contains(&format!("to {dest}"))
+            && trimmed.contains(&table_token)
+    })
+}
+
+/// Idempotently installs an Orchestra-owned policy rule routing `destination`
+/// into `ORCHESTRA_ROUTE_TABLE` (200) at `ORCHESTRA_RULE_PRIORITY` (200).
+pub fn ensure_orchestra_rule(destination: Ipv4Net) -> Result<(), MeshError> {
+    let show = Command::new("ip")
+        .args(["rule", "show"])
+        .output()
+        .map_err(|e| MeshError::BgpError(format!("failed to invoke ip rule show: {e}")))?;
+    if !show.status.success() {
+        return Err(MeshError::BgpError(format!(
+            "ip rule show failed: {}",
+            String::from_utf8_lossy(&show.stderr).trim()
+        )));
+    }
+    let stdout = String::from_utf8_lossy(&show.stdout);
+    if rule_matches_orchestra_table(&stdout, destination) {
+        return Ok(());
+    }
+
+    let dest = destination.to_string();
+    let table = ORCHESTRA_ROUTE_TABLE.to_string();
+    let prio = ORCHESTRA_RULE_PRIORITY.to_string();
+    let out = Command::new("ip")
+        .args(["rule", "add", "to", &dest, "lookup", &table, "priority", &prio])
+        .output()
+        .map_err(|e| MeshError::BgpError(format!("failed to invoke ip rule add: {e}")))?;
+    if !out.status.success() {
+        return Err(MeshError::BgpError(format!(
+            "ip rule add failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        )));
+    }
+    Ok(())
+}
+
+/// Removes the Orchestra-owned policy rule for `destination` from table `200`.
+pub fn delete_orchestra_rule(destination: Ipv4Net) -> Result<(), MeshError> {
+    let dest = destination.to_string();
+    let table = ORCHESTRA_ROUTE_TABLE.to_string();
+    let prio = ORCHESTRA_RULE_PRIORITY.to_string();
+    let out = Command::new("ip")
+        .args(["rule", "del", "to", &dest, "lookup", &table, "priority", &prio])
+        .output()
+        .map_err(|e| MeshError::BgpError(format!("failed to invoke ip rule del: {e}")))?;
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        if !stderr.contains("No such file or directory") {
+            return Err(MeshError::BgpError(format!(
+                "ip rule del failed: {}",
+                stderr.trim()
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// Installs or replaces a cross-cluster route in Orchestra's dedicated table (`200`)
 /// pointing at an Orchestra-owned `orch-*` tunnel interface.
 pub fn replace_orchestra_route(
@@ -119,4 +194,24 @@ pub fn parse_proc_net_route(contents: &str) -> Vec<RouteInfo> {
 fn parse_le_hex_ipv4(hex: &str) -> Option<Ipv4Addr> {
     let raw = u32::from_str_radix(hex, 16).ok()?;
     Some(Ipv4Addr::from(u32::from_le(raw).to_be()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_rule_matches_orchestra_table() {
+        let sample = "\
+9:\tfrom all fwmark 0x200/0xf00 lookup 2004
+100:\tfrom all lookup local
+200:\tfrom all to 10.40.0.0/16 lookup 200
+32766:\tfrom all lookup main
+32767:\tfrom all lookup default
+";
+        let remote: Ipv4Net = "10.40.0.0/16".parse().unwrap();
+        let other: Ipv4Net = "10.38.0.0/16".parse().unwrap();
+        assert!(rule_matches_orchestra_table(sample, remote));
+        assert!(!rule_matches_orchestra_table(sample, other));
+    }
 }

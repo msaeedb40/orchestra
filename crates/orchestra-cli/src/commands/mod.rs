@@ -694,7 +694,7 @@ pub async fn handle_command(
                     .into_inner();
                 println!("{}", res.message);
             }
-            MeshCommands::DeJoin { cluster_name } => {
+            MeshCommands::Leave { cluster_name } => {
                 let res = client
                     .mesh
                     .de_join_cluster(Request::new(DeJoinClusterRequest { cluster_name }))

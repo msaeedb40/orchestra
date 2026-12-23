@@ -100,7 +100,7 @@ cd orchestra
 ./setup.sh --deps     # Install system packages (needs sudo)
 ./setup.sh --build    # Build workspace + node images
 ./setup.sh --install  # Install binaries to ~/.local/bin
-./setup.sh --daemon   # Configure & start orchestrad as systemd user service
+./setup.sh --daemon   # Configure & start orchestrad as systemd user service 
 ```
 
 ### Verify
@@ -193,18 +193,41 @@ Install the selected CNI onto a running cluster via Helm:
 
 ## Orchestra Mesh (Multi-Cluster Networking)
 
-Connect heterogeneous Cilium and Calico clusters independently over WireGuard tunnels and eBPF hooks:
+Connect heterogeneous Cilium and Calico clusters independently over WireGuard tunnels, native BGP, isolated Linux table/rule `200`, and eBPF hooks:
 
 ```bash
+# CLI lifecycle
 orchestra mesh enable
 orchestra mesh init
 orchestra mesh join cluster-a
 orchestra mesh join cluster-b
+orchestra mesh leave cluster-b   # hidden aliases: deJoin, dejoin
 orchestra mesh status
 orchestra mesh services list
 orchestra mesh routes list
 orchestra mesh connectivity status
 ```
+
+Deploy the least-privilege `orchestra-mesh-agent` `DaemonSet` and `Mesh` CRD (`mesh.orchestra.io/v1alpha1`) per cluster:
+
+```bash
+# Load orchestra-daemon:1.1 and orchestra-mesh:1.1 into node containers
+./scripts/load-images.sh --cluster mycluster0
+
+# Install on a Cilium or Calico cluster
+helm upgrade --install orchestra ./deployments/kubernetes/orchestra \
+  -n orchestra-system --create-namespace \
+  -f ./deployments/kubernetes/mesh-values.yaml \
+  --set mesh.agent.clusterName=mycluster0 \
+  --set mesh.agent.cni=cilium   # or calico
+
+# Apply Mesh CR (reconciled live into meshes/status by the agent)
+kubectl apply -f ./mymesh.yaml
+```
+
+- **Observability**: The agent exposes Prometheus metrics at `:9090/metrics`, health at `:9090/healthz`, and structured audit logs (`orchestra_mesh::audit`).
+- **eBPF & Hook Isolation**: Pins strictly under `/sys/fs/bpf/orchestra/mesh/` and probes XDP/TC hooks before attaching to avoid disturbing Cilium or Calico.
+- **Optional Community Mesh**: Provider-mesh federation (`community_mesh`) is available for existing Cilium Cluster Mesh / Calico multi-cluster domains and is **disabled by default** (`community_mesh.enabled: false`).
 
 ---
 

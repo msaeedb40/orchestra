@@ -125,7 +125,7 @@ kubectl delete pvc -n orchestra -l app.kubernetes.io/name=orchestra
 
 ## Orchestra Mesh (Multi-Cluster, Multi-CNI)
 
-Helm deploys the Orchestra Mesh infrastructure (`Mesh` CRD `crds/mesh.yaml`, RBAC, `ConfigMap`, and the least-privilege `orchestra-mesh-agent` `DaemonSet` built from `deployments/docker/Dockerfile.mesh`), while the `Mesh` CRD manifest describes the cluster topology and service exports/imports:
+Helm deploys the Orchestra Mesh infrastructure (`Mesh` CRD `crds/mesh.yaml`, RBAC, `ConfigMap`, and the least-privilege `orchestra-mesh-agent` `DaemonSet` built from `deployments/docker/Dockerfile.mesh`), while the `Mesh` CRD manifest describes the cluster topology and service exports/imports. The agent reconciles `Mesh` CRs live from the Kubernetes API and patches `meshes/status`.
 
 ```bash
 # 1. Build the mesh agent image (Dockerfile.mesh --target mesh-runtime)
@@ -133,21 +133,39 @@ Helm deploys the Orchestra Mesh infrastructure (`Mesh` CRD `crds/mesh.yaml`, RBA
 # or:
 ./setup.sh --mesh-image
 
-# 2. Deploy/upgrade orchestrad and the least-privilege mesh-agent DaemonSet
-helm upgrade --install orchestra ./deployments/kubernetes/orchestra \
-  -f ./deployments/kubernetes/mesh-values.yaml
+# 2. Load orchestra-daemon:1.1 and orchestra-mesh:1.1 into node containers
+./scripts/load-images.sh --cluster mycluster0
 
-# 3. Apply your Mesh CRD manifest (canonical mesh.orchestra.io/v1alpha1)
+# 3. Deploy/upgrade orchestrad and the least-privilege mesh-agent DaemonSet
+#    mesh.agent.clusterName accepts any name; mesh.agent.cni must be "cilium" or "calico".
+helm upgrade --install orchestra ./deployments/kubernetes/orchestra \
+  -n orchestra-system --create-namespace \
+  -f ./deployments/kubernetes/mesh-values.yaml \
+  --set mesh.agent.clusterName=mycluster0 \
+  --set mesh.agent.cni=cilium
+
+# 4. Apply your Mesh CRD manifest (canonical mesh.orchestra.io/v1alpha1)
 kubectl apply -f ./mymesh.yaml
 
-# 4. Enable, initialize, and join participating clusters
-orchestra mesh enable
-orchestra mesh init
-orchestra mesh join cluster-a
-orchestra mesh join cluster-b
+# 5. Inspect live Mesh status and CLI controls
+kubectl get mesh orchestra-mesh -n orchestra-system -o yaml
 orchestra mesh status
 orchestra mesh routes list
 orchestra mesh connectivity status
+orchestra mesh leave cluster-b   # hidden aliases: deJoin, dejoin
+```
+
+### Optional Community Mesh (`community_mesh`)
+
+`community_mesh` provides optional provider-mesh federation for existing Cilium Cluster Mesh or Calico/Tigera multi-cluster domains. It is **disabled by default** and never required by core Orchestra Mesh. Enabling it renders the `orchestra-community-mesh` ConfigMap:
+
+```bash
+helm upgrade --install orchestra ./deployments/kubernetes/orchestra \
+  -n orchestra-system \
+  -f ./deployments/kubernetes/mesh-values.yaml \
+  --set mesh.agent.clusterName=mycluster0 \
+  --set mesh.agent.cni=cilium \
+  --set community_mesh.enabled=true
 ```
 
 ## CI Values
@@ -167,3 +185,16 @@ helm test orchestra -n orchestra
 
 Runs a connectivity test pod that verifies the gRPC port is reachable.
 
+# Cilium cluster
+helm upgrade --install orchestra ./orchestra/deployments/kubernetes/orchestra \
+  -n orchestra-system --create-namespace \
+  -f ./orchestra/deployments/kubernetes/mesh-values.yaml \
+  --set mesh.agent.clusterName=mycluster0 \
+  --set mesh.agent.cni=cilium
+
+# Calico cluster
+helm upgrade --install orchestra ./orchestra/deployments/kubernetes/orchestra \
+  -n orchestra-system --create-namespace \
+  -f ./orchestra/deployments/kubernetes/mesh-values.yaml \
+  --set mesh.agent.clusterName=mycluster6 \
+  --set mesh.agent.cni=calico

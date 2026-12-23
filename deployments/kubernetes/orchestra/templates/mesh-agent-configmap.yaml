@@ -8,9 +8,14 @@ metadata:
     {{- include "orchestra.labels" . | nindent 4 }}
     app.kubernetes.io/component: mesh-agent
 data:
+  {{- $cni := .Values.mesh.agent.cni | default "" | lower }}
+  {{- if and $cni (not (or (eq $cni "cilium") (eq $cni "calico"))) }}
+  {{- fail (printf "mesh.agent.cni must be 'cilium' or 'calico', got %q" .Values.mesh.agent.cni) }}
+  {{- end }}
   ORCHESTRA_CLUSTER_NAME: {{ .Values.mesh.agent.clusterName | quote }}
-  ORCHESTRA_CNI: {{ .Values.mesh.agent.cni | quote }}
+  ORCHESTRA_CNI: {{ $cni | quote }}
   ORCHESTRA_MESH_IFACE: {{ .Values.mesh.spec.transport.tunnelInterface | default "orch-wg0" | quote }}
   ORCHESTRA_MESH_WIREGUARD_PORT: {{ .Values.mesh.spec.transport.wireguardPort | quote }}
   ORCHESTRA_MESH_TRUST_DOMAIN: {{ .Values.mesh.spec.security.trustDomain | quote }}
+  ORCHESTRA_COMMUNITY_MESH_ENABLED: {{ (.Values.community_mesh).enabled | default false | quote }}
 {{- end }}

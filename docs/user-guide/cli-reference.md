@@ -146,7 +146,7 @@ Manages Orchestra Mesh multi-cluster networking across heterogeneous Cilium and 
 | `orchestra mesh enable` | Enable Orchestra Mesh |
 | `orchestra mesh init` | Initialize the Orchestra Mesh control plane |
 | `orchestra mesh join <CLUSTER>` | Join a cluster to Orchestra Mesh |
-| `orchestra mesh deJoin <CLUSTER>` | Remove a cluster from Orchestra Mesh (alias: `dejoin`) |
+| `orchestra mesh leave <CLUSTER>` | Remove a cluster from Orchestra Mesh (hidden aliases: `deJoin`, `dejoin`) |
 | `orchestra mesh disable` | Disable Orchestra Mesh and tear down tunnels/routes |
 | `orchestra mesh status` | Inspect mesh status and participating clusters |
 | `orchestra mesh services list` | List global services (`<service>.<namespace>.mesh.local`) |

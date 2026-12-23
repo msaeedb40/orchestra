@@ -1,6 +1,6 @@
 //! Per-cluster Orchestra Mesh Agent.
 
-use crate::data_plane::MeshDataPlane;
+use crate::data_plane::{MeshDataPlane, pins};
 use crate::error::MeshError;
 use crate::provider_adapters::{
     CniProviderAdapter, CompatibilityReport, detect_provider_with_adapter,
@@ -70,6 +70,14 @@ impl MeshAgent {
                 "cluster '{}' CNI {:?} failed compatibility check",
                 self.config.cluster_name, self.config.cni
             )));
+        }
+
+        if let Err(e) = pins::ensure_mesh_pin_dirs() {
+            warn!(
+                cluster = %self.config.cluster_name,
+                error = %e,
+                "Could not initialize Orchestra BPF pin hierarchy; continuing without bpffs pins"
+            );
         }
 
         self.dataplane

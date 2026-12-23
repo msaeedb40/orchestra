@@ -105,7 +105,7 @@ spec:
         - name: bpf-fs
           hostPath:
             path: {{ .Values.ebpf.bpfFsPath }}
-            type: Directory
+            type:  DirectoryOrCreate
         - name: kernel-modules
           hostPath:
             path: {{ .Values.ebpf.modulesPath }}
@@ -128,4 +128,3 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-

@@ -4,6 +4,7 @@
 //! while preserving Cilium and Calico ownership of local CNI eBPF programs.
 
 pub mod firewall;
+pub mod hook_probe;
 pub mod pins;
 
 use crate::conntrack::MeshConntrack;
@@ -33,6 +34,13 @@ impl MeshDataPlane {
     /// Also validates that the program pin path lives strictly under
     /// `/sys/fs/bpf/orchestra/mesh/programs/`.
     pub fn attach_mesh_hook(&mut self, interface: &str) -> Result<PathBuf, MeshError> {
+        let probe = hook_probe::probe_interface_hooks(interface)?;
+        if !probe.safe_to_attach {
+            return Err(MeshError::DataplaneError(format!(
+                "refusing to attach mesh hook on '{interface}': {}",
+                probe.reason
+            )));
+        }
         let name = format!("orchestra_mesh_tc_{interface}");
         let pin_path = pins::program_pin_path(&name)?;
         let info = ProgramInfo {

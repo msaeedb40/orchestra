@@ -443,3 +443,15 @@ wget https://apt.llvm.org/llvm.sh && chmod +x llvm.sh && sudo ./llvm.sh 22
 sudo apt-get install -y clang-22 llvm-22
 sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-22 100
 ```
+
+# Load into all running orchestra-node containers across all clusters
+orchestra/scripts/load-images.sh
+
+# Load only into a specific cluster
+orchestra/scripts/load-images.sh --cluster mycluster0
+
+# Custom image tags
+orchestra/scripts/load-images.sh \
+  --cluster mycluster6 \
+  --daemon orchestra-daemon:1.1 \
+  --mesh orchestra-mesh:1.1

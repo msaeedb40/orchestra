@@ -41,3 +41,6 @@ if [[ $BUILD_IMAGE -eq 1 ]]; then
     echo "=== Building Container Image orchestra-mesh:${IMAGE_TAG} ==="
     docker build --target mesh-runtime -t "orchestra-mesh:${IMAGE_TAG}" -f "${ROOT_DIR}/deployments/docker/Dockerfile.mesh" "${ROOT_DIR}"
 fi
+
+
+

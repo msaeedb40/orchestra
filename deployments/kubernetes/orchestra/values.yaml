@@ -93,8 +93,10 @@ mesh:
   # Per-cluster Orchestra Mesh Agent (built from deployments/docker/Dockerfile.mesh)
   agent:
     enabled: true
-    clusterName: "default"
-    cni: "cilium"
+    # Any cluster name (override per cluster via --set or values file)
+    clusterName: ""
+    # Supported CNI providers: "cilium" or "calico"
+    cni: ""
     image:
       repository: orchestra-mesh
       pullPolicy: IfNotPresent
@@ -121,6 +123,34 @@ mesh:
     nodeSelector: {}
     tolerations: []
     affinity: {}
+
+# Optional Orchestra Community Mesh (provider-mesh federation for existing
+# Cilium Cluster Mesh or Calico/Tigera multi-cluster domains).
+# Disabled by default; core Orchestra Mesh never depends on community_mesh.
+community_mesh:
+  enabled: false
+  vrfTable: 300
+  # Optional external federated domains
+  domains: []
+    # - name: "cilium-domain"
+    #   provider: "cilium-cluster-mesh"
+    #   ownedCIDRs:
+    #     - "10.50.0.0/16"
+    #   vrfTable: 301
+  # Optional federation gateway boundary
+  gateway:
+    enabled: false
+    name: ""
+    endpointIP: ""
+    wireguard:
+      enabled: false
+      port: 51821
+  # Optional explicit inter-domain route authorization allowlists
+  routeAuthorization: []
+    # - sourceDomain: "cilium-domain"
+    #   targetDomain: "calico-domain"
+    #   allowedPrefixes:
+    #     - "10.50.0.0/16"
 
 # Security and observability subsystems
 security:

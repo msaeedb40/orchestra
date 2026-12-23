@@ -1,0 +1,19 @@
+{{- if (.Values.community_mesh).enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "orchestra.fullname" . }}-community-mesh
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "orchestra.labels" . | nindent 4 }}
+    app.kubernetes.io/component: community-mesh
+data:
+  enabled: {{ .Values.community_mesh.enabled | quote }}
+  vrfTable: {{ .Values.community_mesh.vrfTable | default 300 | quote }}
+  gateway.yaml: |
+    {{- toYaml (.Values.community_mesh.gateway | default dict) | nindent 4 }}
+  domains.yaml: |
+    {{- toYaml (.Values.community_mesh.domains | default list) | nindent 4 }}
+  routeAuthorization.yaml: |
+    {{- toYaml (.Values.community_mesh.routeAuthorization | default list) | nindent 4 }}
+{{- end }}

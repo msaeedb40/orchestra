@@ -1,7 +1,13 @@
 # Helm values override to enable Orchestra Mesh multi-cluster networking.
 # Usage:
 #   helm upgrade --install orchestra ./orchestra/deployments/kubernetes/orchestra \
-#     -f ./orchestra/deployments/kubernetes/mesh-values.yaml
+#     -n orchestra-system --create-namespace \
+#     -f ./orchestra/deployments/kubernetes/mesh-values.yaml \
+#     --set mesh.agent.clusterName=<cluster-name> \
+#     --set mesh.agent.cni=<cilium|calico>
+
+image:
+  tag: "1.1"
 
 mesh:
   spec:
@@ -9,13 +15,37 @@ mesh:
     transport:
       type: WireGuard
       wireguardPort: 51820
-      tunnelInterface: "orch-wg0"
+      tunnelInterface: "orch-net0"
     security:
       trustDomain: "mesh.local"
       mutualTLS: true
       encryption: true
   agent:
     enabled: true
+    # Override per cluster: any cluster name
+    clusterName: ""
+    # Override per cluster: "cilium" or "calico"
+    cni: ""
+
+# Optional provider-mesh federation (disabled by default; core Orchestra Mesh
+# never depends on community_mesh).
+community_mesh:
+  enabled: false
+  vrfTable: 300
+  gateway:
+    enabled: false
+    wireguard:
+      enabled: false
+      port: 51821
+  domains: []
+  routeAuthorization: []
 
 ebpf:
   enabled: true
+
+persistence:
+  enabled: false
+
+metrics:
+  serviceMonitor:
+    enabled: false

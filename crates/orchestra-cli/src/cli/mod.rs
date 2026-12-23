@@ -486,9 +486,9 @@ pub enum MeshCommands {
         cluster_name: String,
     },
 
-    /// Remove a cluster from Orchestra Mesh
-    #[command(name = "deJoin", visible_alias = "dejoin")]
-    DeJoin {
+    /// Leave (remove) a cluster from Orchestra Mesh
+    #[command(name = "leave", alias = "deJoin", alias = "dejoin")]
+    Leave {
         /// Cluster name to remove
         cluster_name: String,
     },
@@ -605,6 +605,7 @@ mod tests {
         assert!(Cli::try_parse_from(["orchestra", "mesh", "enable"]).is_ok());
         assert!(Cli::try_parse_from(["orchestra", "mesh", "init"]).is_ok());
         assert!(Cli::try_parse_from(["orchestra", "mesh", "join", "cluster-a"]).is_ok());
+        assert!(Cli::try_parse_from(["orchestra", "mesh", "leave", "cluster-a"]).is_ok());
         assert!(Cli::try_parse_from(["orchestra", "mesh", "deJoin", "cluster-a"]).is_ok());
         assert!(Cli::try_parse_from(["orchestra", "mesh", "dejoin", "cluster-a"]).is_ok());
         assert!(Cli::try_parse_from(["orchestra", "mesh", "disable"]).is_ok());

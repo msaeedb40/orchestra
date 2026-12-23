@@ -5,9 +5,11 @@
 
 pub mod agent;
 pub mod cluster_registry;
+pub mod community_mesh;
 pub mod connectivity;
 pub mod conntrack;
 pub mod control_plane;
+pub mod crd;
 pub mod data_plane;
 pub mod encapsulation;
 pub mod encryption;
@@ -16,6 +18,7 @@ pub mod forwarding;
 pub mod health;
 pub mod identity;
 pub mod load_balancing;
+pub mod observability;
 pub mod policy;
 pub mod provider_adapters;
 pub mod reconciliation;

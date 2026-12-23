@@ -253,11 +253,13 @@ Each participating cluster runs an `orchestra-mesh-agent` `DaemonSet` managed by
 
 | Resource / Field | Value / Type | Description |
 |---|---|---|
-| `ConfigMap.data.ORCHESTRA_CLUSTER_NAME` | String | Local cluster name |
-| `ConfigMap.data.ORCHESTRA_CNI` | String | Local CNI plugin (`calico` or `cilium`) |
-| `ConfigMap.data.ORCHESTRA_MESH_IFACE` | String | WireGuard tunnel interface (`orch-wg0`) |
+| `ConfigMap.data.ORCHESTRA_CLUSTER_NAME` | String | Local cluster name (any name) |
+| `ConfigMap.data.ORCHESTRA_CNI` | String | Local CNI plugin (`cilium` or `calico`; validated at Helm render time) |
+| `ConfigMap.data.ORCHESTRA_MESH_IFACE` | String | WireGuard tunnel interface (`orch-wg0` default; `orch-net0` in `mesh-values.yaml`) |
 | `ConfigMap.data.ORCHESTRA_MESH_WIREGUARD_PORT` | Integer | WireGuard UDP listen port (`51820`) |
 | `ConfigMap.data.ORCHESTRA_MESH_TRUST_DOMAIN` | String | Trust/DNS domain (`mesh.local`) |
+| `ConfigMap.data.ORCHESTRA_COMMUNITY_MESH_ENABLED` | Boolean string | Optional federation toggle (`"false"` by default) |
+| `env.ORCHESTRA_METRICS_ADDR` | String | Prometheus `/metrics` and `/healthz` bind address (default `0.0.0.0:9090`) |
 | `DaemonSet.spec.template.spec.hostNetwork` | `true` | Shares host network namespace for WireGuard & eBPF hooks |
 | `DaemonSet.spec.template.spec.dnsPolicy` | `ClusterFirstWithHostNet` | Preserves cluster DNS resolution with `hostNetwork: true` |
 | `containers[0].image` | `orchestra-mesh:1.1` | Built from `deployments/docker/Dockerfile.mesh` (`--target mesh-runtime`) |
@@ -267,3 +269,15 @@ Each participating cluster runs an `orchestra-mesh-agent` `DaemonSet` managed by
 | `containers[0].securityContext.capabilities.drop` | `["ALL"]` | Drops all default Linux capabilities |
 | `containers[0].securityContext.capabilities.add` | `["NET_ADMIN", "BPF", "PERFMON", "IPC_LOCK"]` | Minimum capabilities for Netlink, WireGuard, and isolated eBPF |
 | `volumeMounts` (`bpf-fs`) | `/sys/fs/bpf` | Host BPF filesystem (Orchestra pins strictly under `/sys/fs/bpf/orchestra/mesh/`) |
+
+### Optional Community Mesh (`community_mesh` in `values.yaml`)
+
+When `community_mesh.enabled: true`, Helm renders `templates/community-mesh-configmap.yaml` (`orchestra-community-mesh`). It is disabled by default and never required by core Orchestra Mesh.
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `community_mesh.enabled` | Boolean | `false` | Enable optional provider-mesh federation |
+| `community_mesh.vrfTable` | Integer | `300` | Dedicated VRF/routing table for cross-domain routes |
+| `community_mesh.domains` | Array | `[]` | External Cilium Cluster Mesh / Calico/Tigera domains |
+| `community_mesh.gateway` | Object | `{enabled: false}` | Federation gateway endpoint & optional WireGuard port (`51821`) |
+| `community_mesh.routeAuthorization` | Array | `[]` | Explicit inter-domain prefix allowlists (default-deny) |

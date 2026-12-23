@@ -40,4 +40,7 @@ pub enum MeshError {
 
     #[error("BGP routing error: {0}")]
     BgpError(String),
+
+    #[error("Invalid mesh configuration: {0}")]
+    InvalidConfig(String),
 }

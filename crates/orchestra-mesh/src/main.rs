@@ -2,9 +2,16 @@
 
 use orchestra_core::network::CniPlugin;
 use orchestra_mesh::agent::{MeshAgent, MeshAgentConfig};
+use orchestra_mesh::control_plane::MeshControlPlane;
+use orchestra_mesh::crd::{
+    InClusterConfig, InClusterCurlClient, load_mesh_from_json_file, reconcile_from_client,
+    reconcile_mesh_resource,
+};
+use orchestra_mesh::observability::{MeshMetrics, emit_audit_event, serve_metrics};
 use orchestra_mesh::provider_adapters::linux::capabilities::preflight_wireguard;
 use orchestra_mesh::reconciliation::MeshReconciler;
-use std::time::Duration;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
 use tracing::{info, warn};
 
 #[tokio::main]
@@ -58,13 +65,118 @@ async fn main() {
         "orchestra-mesh agent running"
     );
 
+    let mesh_cr_path = std::env::var("ORCHESTRA_MESH_CR_PATH")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from);
+    let mesh_name = std::env::var("ORCHESTRA_MESH_NAME")
+        .ok()
+        .filter(|s| !s.is_empty());
+    let in_cluster_client = InClusterConfig::from_env().map(|in_cluster| {
+        info!(
+            api_server = %in_cluster.api_server,
+            namespace = %in_cluster.namespace,
+            "Detected in-cluster Kubernetes API environment for Mesh CRD integration"
+        );
+        let namespace = in_cluster.namespace.clone();
+        (InClusterCurlClient::new(in_cluster), namespace)
+    });
+
+    let metrics_addr =
+        std::env::var("ORCHESTRA_METRICS_ADDR").unwrap_or_else(|_| "0.0.0.0:9090".to_string());
+    let metrics = MeshMetrics::new();
+    let metrics_server = metrics.clone();
+    tokio::spawn(async move {
+        if let Err(e) = serve_metrics(&metrics_addr, metrics_server).await {
+            warn!(addr = %metrics_addr, error = %e, "Metrics server stopped");
+        }
+    });
+
+    let mut control_plane = MeshControlPlane::new();
     let mut reconciler = MeshReconciler::new();
     let mut interval = tokio::time::interval(Duration::from_secs(reconcile_secs.max(1)));
 
     loop {
         tokio::select! {
             _ = interval.tick() => {
-                let _report = reconciler.reconcile_once(1, 0, agent.dataplane.routing.list().len(), Vec::new());
+                let started = Instant::now();
+                if let Some(ref path) = mesh_cr_path {
+                    match load_mesh_from_json_file(path)
+                        .and_then(|resource| reconcile_mesh_resource(&mut control_plane, &resource))
+                    {
+                        Ok(status) => {
+                            let elapsed_ms = started.elapsed().as_millis() as u64;
+                            metrics.record_reconcile(
+                                status.connected_clusters,
+                                status.active_tunnels,
+                                status.established_bgp_sessions,
+                                elapsed_ms,
+                            );
+                            let _report = reconciler.reconcile_once(
+                                status.connected_clusters,
+                                status.active_tunnels,
+                                status.established_bgp_sessions,
+                                Vec::new(),
+                            );
+                            emit_audit_event("reconcile_file", &path.display().to_string(), "ok");
+                            info!(
+                                connected_clusters = status.connected_clusters,
+                                active_tunnels = status.active_tunnels,
+                                established_bgp_sessions = status.established_bgp_sessions,
+                                "Reconciled Mesh CR desired state from file"
+                            );
+                        }
+                        Err(e) => {
+                            metrics.record_reconcile_error();
+                            warn!(path = %path.display(), error = %e, "Mesh CR reconciliation failed");
+                        }
+                    }
+                } else if let Some((ref client, ref namespace)) = in_cluster_client {
+                    match reconcile_from_client(
+                        client,
+                        &mut control_plane,
+                        namespace,
+                        mesh_name.as_deref(),
+                    ) {
+                        Ok(Some((name, status))) => {
+                            let elapsed_ms = started.elapsed().as_millis() as u64;
+                            metrics.record_reconcile(
+                                status.connected_clusters,
+                                status.active_tunnels,
+                                status.established_bgp_sessions,
+                                elapsed_ms,
+                            );
+                            let _report = reconciler.reconcile_once(
+                                status.connected_clusters,
+                                status.active_tunnels,
+                                status.established_bgp_sessions,
+                                Vec::new(),
+                            );
+                            emit_audit_event("reconcile_cr", &format!("{namespace}/{name}"), "ok");
+                            info!(
+                                mesh = %name,
+                                namespace = %namespace,
+                                connected_clusters = status.connected_clusters,
+                                active_tunnels = status.active_tunnels,
+                                established_bgp_sessions = status.established_bgp_sessions,
+                                "Reconciled Mesh CR and patched status"
+                            );
+                        }
+                        Ok(None) => {
+                            let elapsed_ms = started.elapsed().as_millis() as u64;
+                            metrics.record_reconcile(0, 0, agent.dataplane.routing.list().len(), elapsed_ms);
+                            let _report = reconciler.reconcile_once(0, 0, agent.dataplane.routing.list().len(), Vec::new());
+                        }
+                        Err(e) => {
+                            metrics.record_reconcile_error();
+                            warn!(namespace = %namespace, error = %e, "In-cluster Mesh CR reconciliation failed");
+                        }
+                    }
+                } else {
+                    let elapsed_ms = started.elapsed().as_millis() as u64;
+                    metrics.record_reconcile(1, 0, agent.dataplane.routing.list().len(), elapsed_ms);
+                    let _report = reconciler.reconcile_once(1, 0, agent.dataplane.routing.list().len(), Vec::new());
+                }
             }
             _ = tokio::signal::ctrl_c() => {
                 info!(cluster = %cluster_name, "Shutting down orchestra-mesh agent");

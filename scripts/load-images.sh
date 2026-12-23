@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Load orchestra-daemon and orchestra-mesh Docker images into all running
+# Orchestra Kubernetes node containers (containerd namespace: k8s.io).
+#
+# Usage:
+#   ./scripts/load-images.sh [options]
+#
+# Options:
+#   -c, --cluster <name>   Load only into nodes whose container name starts with "<name>-"
+#   -d, --daemon <image>   Daemon image (default: ${ORCHESTRA_DAEMON_IMAGE:-orchestra-daemon:1.1})
+#   -m, --mesh <image>     Mesh agent image (default: ${ORCHESTRA_MESH_IMAGE:-orchestra-mesh:1.1})
+#   -h, --help             Show this help message
+
+CLUSTER_FILTER=""
+DAEMON_IMAGE="${ORCHESTRA_DAEMON_IMAGE:-orchestra-daemon:1.1}"
+MESH_IMAGE="${ORCHESTRA_MESH_IMAGE:-orchestra-mesh:1.1}"
+
+usage() {
+  sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -c|--cluster)
+      CLUSTER_FILTER="${2:-}"
+      [[ -n "$CLUSTER_FILTER" ]] || { echo "Error: --cluster requires a value" >&2; exit 1; }
+      shift 2
+      ;;
+    -d|--daemon)
+      DAEMON_IMAGE="${2:-}"
+      [[ -n "$DAEMON_IMAGE" ]] || { echo "Error: --daemon requires a value" >&2; exit 1; }
+      shift 2
+      ;;
+    -m|--mesh)
+      MESH_IMAGE="${2:-}"
+      [[ -n "$MESH_IMAGE" ]] || { echo "Error: --mesh requires a value" >&2; exit 1; }
+      shift 2
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Error: unknown option '$1'" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
+command -v docker >/dev/null 2>&1 || { echo "Error: docker not found in PATH" >&2; exit 1; }
+
+# Verify images exist locally before saving.
+for img in "$DAEMON_IMAGE" "$MESH_IMAGE"; do
+  if ! docker image inspect "$img" >/dev/null 2>&1; then
+    echo "Error: local Docker image '$img' not found" >&2
+    exit 1
+  fi
+done
+
+# Discover target node containers.
+mapfile -t ALL_NODES < <(docker ps --format '{{.Names}}\t{{.Image}}' | awk -F'\t' '$2 ~ /^orchestra-node:/ { print $1 }' | sort)
+NODES=()
+for node in "${ALL_NODES[@]}"; do
+  if [[ -z "$CLUSTER_FILTER" || "$node" == "${CLUSTER_FILTER}-"* ]]; then
+    NODES+=("$node")
+  fi
+done
+
+if [[ ${#NODES[@]} -eq 0 ]]; then
+  if [[ -n "$CLUSTER_FILTER" ]]; then
+    echo "Error: no running orchestra-node containers found for cluster '$CLUSTER_FILTER'" >&2
+  else
+    echo "Error: no running orchestra-node containers found" >&2
+  fi
+  exit 1
+fi
+
+TAR_PATH="$(mktemp /tmp/orchestra-images.XXXXXX.tar)"
+NODE_TAR="/orchestra/images/orchestra-images.tar"
+cleanup() {
+  rm -f "$TAR_PATH"
+}
+trap cleanup EXIT
+
+echo "Saving images: $DAEMON_IMAGE, $MESH_IMAGE"
+docker save "$DAEMON_IMAGE" "$MESH_IMAGE" -o "$TAR_PATH"
+
+echo "Loading into ${#NODES[@]} node(s): ${NODES[*]}"
+for node in "${NODES[@]}"; do
+  echo "==> $node"
+  docker exec "$node" mkdir -p /orchestra/images
+  docker cp "$TAR_PATH" "${node}:${NODE_TAR}"
+  docker exec "$node" ctr -n k8s.io images import "$NODE_TAR"
+  docker exec "$node" rm -f "$NODE_TAR"
+done
+
+echo "Done. Loaded $DAEMON_IMAGE and $MESH_IMAGE into: ${NODES[*]}"

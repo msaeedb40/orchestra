@@ -103,3 +103,81 @@ pub fn is_netlink_available() -> bool {
 pub fn is_netlink_available() -> bool {
     false
 }
+
+/// Linux reverse-path filtering (`rp_filter`) mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RpFilterMode {
+    Disabled,
+    Strict,
+    Loose,
+    Unknown,
+}
+
+impl RpFilterMode {
+    pub fn from_sysctl_value(val: &str) -> Self {
+        match val.trim() {
+            "0" => Self::Disabled,
+            "1" => Self::Strict,
+            "2" => Self::Loose,
+            _ => Self::Unknown,
+        }
+    }
+
+    /// Returns true if asymmetric cross-cluster return paths are permitted.
+    pub fn allows_asymmetric(self) -> bool {
+        matches!(self, Self::Disabled | Self::Loose)
+    }
+}
+
+/// Reads `/proc/sys/net/ipv4/conf/<interface>/rp_filter`.
+pub fn read_rp_filter(interface: &str) -> RpFilterMode {
+    if interface.is_empty() || interface.contains('/') || interface.contains("..") {
+        return RpFilterMode::Unknown;
+    }
+    let path = format!("/proc/sys/net/ipv4/conf/{interface}/rp_filter");
+    fs::read_to_string(path)
+        .map(|s| RpFilterMode::from_sysctl_value(&s))
+        .unwrap_or(RpFilterMode::Unknown)
+}
+
+/// Result of checking WireGuard tunnel MTU headroom against an underlay MTU.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MtuPreflight {
+    pub underlay_mtu: u16,
+    pub tunnel_mtu: u16,
+    pub recommended_mtu: u16,
+    pub sufficient_headroom: bool,
+}
+
+/// Checks whether `tunnel_mtu` leaves sufficient headroom inside `underlay_mtu`
+/// for WireGuard encapsulation (80 bytes conservative overhead).
+pub fn preflight_tunnel_mtu(underlay_mtu: u16, tunnel_mtu: u16) -> MtuPreflight {
+    let recommended_mtu = crate::tunnel::wireguard::recommended_tunnel_mtu(underlay_mtu);
+    MtuPreflight {
+        underlay_mtu,
+        tunnel_mtu,
+        recommended_mtu,
+        sufficient_headroom: tunnel_mtu <= recommended_mtu,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_rp_filter_mode_and_mtu_preflight() {
+        assert!(RpFilterMode::from_sysctl_value("0").allows_asymmetric());
+        assert!(!RpFilterMode::from_sysctl_value("1").allows_asymmetric());
+        assert!(RpFilterMode::from_sysctl_value("2").allows_asymmetric());
+        assert_eq!(RpFilterMode::from_sysctl_value("x"), RpFilterMode::Unknown);
+
+        // Cilium underlay MTU 1450 -> recommended WireGuard MTU 1370.
+        let ok = preflight_tunnel_mtu(1450, 1370);
+        assert!(ok.sufficient_headroom);
+        assert_eq!(ok.recommended_mtu, 1370);
+
+        let too_big = preflight_tunnel_mtu(1450, 1420);
+        assert!(!too_big.sufficient_headroom);
+    }
+}

@@ -53,7 +53,7 @@ spec:
         - name: bpf-fs
           hostPath:
             path: {{ .Values.ebpf.bpfFsPath }}
-            type: Directory
+            type: DirectoryOrCreate
         {{- end }}
       {{- with .Values.mesh.agent.nodeSelector }}
       nodeSelector:

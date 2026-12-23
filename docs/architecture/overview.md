@@ -46,7 +46,11 @@ The workspace strictly enforces a unidirectional dependency hierarchy:
 9. **`orchestra-observability`**: Prometheus text metrics exporter, ring-buffered domain event stream, JSON diagnostic reporter, and OpenTelemetry-compatible tracing.
 10. **`orchestra-security`**: Linux cgroups v2 checker, namespace isolation auditor, capability whitelist/blacklist policy, OCI seccomp filter profiles, RBAC token manager, and security audit logger.
 11. **`orchestra-api`**: High-performance gRPC contracts defined with Protocol Buffers and Tonic (`ClusterService`, `NodeService`, `NetworkService`, `EbpfService`, `MeshService`, `SystemService`).
-12. **`orchestra-mesh`**: Independent, CNI-agnostic, eBPF-coordinated multi-cluster networking system connecting heterogeneous Cilium and Calico clusters via WireGuard tunnels, global service discovery (`<service>.<namespace>.mesh.local`), identity/trust, and cross-cluster access policies.
+12. **`orchestra-mesh`**: Independent, CNI-agnostic, eBPF-coordinated multi-cluster networking system connecting heterogeneous Cilium and Calico clusters via WireGuard tunnels, native BGP, isolated Linux table/rule `200`, global service discovery (`<service>.<namespace>.mesh.local`), identity/trust, and default-deny cross-cluster policies. Includes:
+    - Live `Mesh` CRD (`mesh.orchestra.io/v1alpha1`) reconciliation and `meshes/status` patching (`crd/`).
+    - `NetworkBackend` abstraction, zero-downtime WireGuard key rotation, and `rp_filter` / MTU preflight checks (`provider_adapters/linux/`, `tunnel/wireguard.rs`).
+    - Pre-attach XDP/TC hook probe (`data_plane/hook_probe.rs`), Prometheus `:9090/metrics` endpoint, and structured audit logging (`observability/`).
+    - Optional `community_mesh/` provider-mesh federation module (disabled by default; core Orchestra Mesh never depends on it).
 13. **`orchestra-daemon` (`orchestrad`)**: Background reconciliation daemon maintaining cluster topologies, handling asynchronous workflows, and serving gRPC requests.
 14. **`orchestra-cli` (`orchestra`)**: Ergonomic Clap-driven command-line interface supporting tabular, JSON, and YAML outputs.
 

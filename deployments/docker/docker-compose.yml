@@ -118,9 +118,9 @@ services:
       - /lib/modules:/lib/modules:ro
     environment:
       RUST_LOG: "info,orchestra_mesh=debug"
-      ORCHESTRA_CLUSTER_NAME: "${ORCHESTRA_CLUSTER_NAME:-mycluster1}"
-      ORCHESTRA_CNI: "${ORCHESTRA_CNI:-calico}"
-      ORCHESTRA_MESH_IFACE: "${ORCHESTRA_MESH_IFACE:-orch-wg0}"
+      ORCHESTRA_CLUSTER_NAME: "${ORCHESTRA_CLUSTER_NAME:}"
+      ORCHESTRA_CNI: "${ORCHESTRA_CNI:}"
+      ORCHESTRA_MESH_IFACE: "${ORCHESTRA_MESH_IFACE:}"
 
 volumes:
   orchestra-data:

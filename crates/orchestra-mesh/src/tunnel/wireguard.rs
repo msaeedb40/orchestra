@@ -121,6 +121,36 @@ pub fn configure_peer(interface: &str, peer: &WireGuardPeerSpec) -> Result<(), M
     Ok(())
 }
 
+/// Conservative WireGuard encapsulation overhead in bytes (IPv6 outer header worst case).
+pub const WIREGUARD_MTU_OVERHEAD: u16 = 80;
+
+/// Minimum recommended IPv4 WireGuard tunnel MTU.
+pub const MIN_WIREGUARD_MTU: u16 = 1280;
+
+/// Computes a safe WireGuard tunnel MTU given the underlay interface MTU.
+pub fn recommended_tunnel_mtu(underlay_mtu: u16) -> u16 {
+    underlay_mtu
+        .saturating_sub(WIREGUARD_MTU_OVERHEAD)
+        .max(MIN_WIREGUARD_MTU)
+}
+
+/// Performs a zero-downtime peer key rotation on an Orchestra-owned interface.
+///
+/// Installs `new_peer` before removing `old_public_key` (if different). If adding the
+/// new peer fails, the existing peer key remains untouched.
+pub fn rotate_peer_key(
+    interface: &str,
+    old_public_key: &str,
+    new_peer: &WireGuardPeerSpec,
+) -> Result<(), MeshError> {
+    validate_orchestra_interface(interface)?;
+    configure_peer(interface, new_peer)?;
+    if old_public_key != new_peer.public_key {
+        remove_peer(interface, old_public_key)?;
+    }
+    Ok(())
+}
+
 /// Removes a peer from an Orchestra-owned WireGuard interface.
 pub fn remove_peer(interface: &str, public_key: &str) -> Result<(), MeshError> {
     validate_orchestra_interface(interface)?;

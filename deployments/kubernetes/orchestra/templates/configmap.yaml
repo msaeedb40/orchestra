@@ -15,6 +15,10 @@ data:
   ORCHESTRA_MESH_TRUST_DOMAIN: {{ .Values.mesh.spec.security.trustDomain | quote }}
   ORCHESTRA_MESH_WIREGUARD_PORT: {{ .Values.mesh.spec.transport.wireguardPort | quote }}
   ORCHESTRA_MESH_TUNNEL_INTERFACE: {{ .Values.mesh.spec.transport.tunnelInterface | quote }}
+  ORCHESTRA_CLUSTER_NAME: {{ .Values.mesh.agent.clusterName | quote }}
+  ORCHESTRA_CNI: {{ .Values.mesh.agent.cni | quote }}
+  ORCHESTRA_MESH_IFACE: {{ .Values.mesh.spec.transport.tunnelInterface | default "orch-wg0" | quote }}
+
   {{- if eq .Values.docker.mode "socket" }}
   DOCKER_HOST: {{ printf "unix://%s" .Values.docker.socketPath | quote }}
   {{- else if eq .Values.docker.mode "tcp" }}
@@ -23,4 +27,3 @@ data:
   DOCKER_TLS_VERIFY: "1"
   {{- end }}
   {{- end }}
-
