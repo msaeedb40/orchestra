@@ -1,0 +1,64 @@
+name: Publish Helm Chart
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "deployments/kubernetes/orchestra/**"
+      - ".github/workflows/helm-pages.yml"
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    name: Package & Publish to orchestra-pg
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+
+      - name: Package chart
+        run: |
+          mkdir -p /tmp/helm-chart
+          helm lint --strict deployments/kubernetes/orchestra
+          helm package deployments/kubernetes/orchestra -d /tmp/helm-chart
+
+      - name: Checkout orchestra-pg branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin orchestra-pg >/dev/null 2>&1; then
+            git fetch origin orchestra-pg
+            git worktree add /tmp/gh-pages origin/orchestra-pg
+            git -C /tmp/gh-pages checkout -B orchestra-pg
+          else
+            git worktree add --detach /tmp/gh-pages
+            git -C /tmp/gh-pages checkout --orphan orchestra-pg
+            git -C /tmp/gh-pages rm -rf . || true
+          fi
+
+      - name: Update repository index and push
+        run: |
+          cp /tmp/helm-chart/orchestra-*.tgz /tmp/gh-pages/
+          if [ -f /tmp/gh-pages/index.yaml ]; then
+            helm repo index /tmp/gh-pages \
+              --url "https://msaeedb40.github.io/orchestra/" \
+              --merge /tmp/gh-pages/index.yaml
+          else
+            helm repo index /tmp/gh-pages \
+              --url "https://msaeedb40.github.io/orchestra/"
+          fi
+          git -C /tmp/gh-pages add -A
+          if git -C /tmp/gh-pages diff --cached --quiet; then
+            echo "No chart changes to publish."
+          else
+            git -C /tmp/gh-pages commit -m "chore(helm): publish Orchestra chart"
+            git -C /tmp/gh-pages push -u origin orchestra-pg
+          fi
