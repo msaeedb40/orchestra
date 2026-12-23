@@ -198,3 +198,45 @@ helm upgrade --install orchestra ./orchestra/deployments/kubernetes/orchestra \
   -f ./orchestra/deployments/kubernetes/mesh-values.yaml \
   --set mesh.agent.clusterName=mycluster6 \
   --set mesh.agent.cni=calico
+
+
+# helm orchestra
+
+Common `--set` flags for `helm upgrade --install orchestra`:
+
+```bash
+helm upgrade --install orchestra ./deployments/kubernetes/orchestra \
+  -n orchestra-system --create-namespace \
+  -f ./deployments/kubernetes/mesh-values.yaml \
+  --set image.tag=1.1 \
+  --set mesh.spec.enabled=true \
+  --set mesh.spec.transport.wireguardPort=51820 \
+  --set mesh.spec.transport.tunnelInterface=orch-net0 \
+  --set mesh.spec.security.trustDomain=mesh.local \
+  --set mesh.agent.enabled=true \
+  --set mesh.agent.clusterName=mycluster0 \
+  --set mesh.agent.cni=cilium \
+  --set ebpf.enabled=true \
+  --set community_mesh.enabled=false \
+  --set persistence.enabled=false \
+  --set metrics.serviceMonitor.enabled=false
+```
+
+| `--set` Flag | Default | Description |
+|---|---|---|
+| `image.tag` | `"latest"` (`"1.1"` in `mesh-values.yaml`) | `orchestra-daemon` image tag |
+| `docker.mode` | `"socket"` | Docker connection mode (`socket` or `tcp`) |
+| `docker.tcpHost` | `""` | Remote Docker host (when `docker.mode=tcp`) |
+| `ebpf.enabled` | `true` | Mount `/sys/fs/bpf` and `/lib/modules` |
+| `mesh.spec.enabled` | `true` | Enable Orchestra Mesh |
+| `mesh.spec.transport.wireguardPort` | `51820` | WireGuard UDP listen port |
+| `mesh.spec.transport.tunnelInterface` | `"orch-wg0"` (`"orch-net0"` in `mesh-values.yaml`) | Orchestra-owned WireGuard interface |
+| `mesh.spec.security.trustDomain` | `"mesh.local"` | Mesh trust and DNS domain |
+| `mesh.agent.enabled` | `true` | Deploy `orchestra-mesh-agent` DaemonSet |
+| `mesh.agent.clusterName` | `""` | Local cluster name (any name) |
+| `mesh.agent.cni` | `""` | Local CNI provider (`cilium` or `calico`) |
+| `community_mesh.enabled` | `false` | Enable optional provider-mesh federation |
+| `community_mesh.vrfTable` | `300` | Dedicated VRF/routing table for federation |
+| `persistence.enabled` | `true` (`false` in `mesh-values.yaml`) | Enable SQLite PVC |
+| `metrics.enabled` | `true` | Expose metrics port (`9090`) |
+| `metrics.serviceMonitor.enabled` | `true` (`false` in `mesh-values.yaml`) | Create Prometheus Operator `ServiceMonitor` |
