@@ -20,6 +20,8 @@
 #   --all           Run complete setup flow (default if no flags given)
 #   --no-ebpf       Skip eBPF kernel program build (faster for dev)
 #   --mesh-image    Build orchestra-mesh:1.1 container image
+#   --load-images   Load orchestra-daemon and orchestra-mesh images into nodes (scripts/load-images.sh)
+#   --cluster <NAME> Target cluster filter for --load-images
 #   --uninstall     Uninstall Orchestra (scripts/uninstall_orchestra.sh)
 #   --node-version  Node image version to build (default: 1.37.1, or "all")
 #   --debug         Build/install in debug mode instead of release
@@ -53,6 +55,8 @@ DO_SMOKE=0
 DO_INSTALL_CNI=0
 DO_EBPF=1
 DO_MESH_IMAGE=0
+DO_LOAD_IMAGES=0
+CLUSTER_FILTER=""
 DO_UNINSTALL=0
 BUILD_MODE="release"
 NODE_VERSION="1.37.1"
@@ -116,6 +120,14 @@ while [[ $# -gt 0 ]]; do
             DO_MESH_IMAGE=1
             shift
             ;;
+        --load-images)
+            DO_LOAD_IMAGES=1
+            shift
+            ;;
+        --cluster)
+            CLUSTER_FILTER="${2:?--cluster requires a cluster name}"
+            shift 2
+            ;;
         --uninstall)
             DO_UNINSTALL=1
             shift
@@ -133,7 +145,7 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         -h|--help)
-            sed -ne '/^#/!q;s/^# //;2,$p' "$0" | head -n 26
+            sed -ne '/^#/!q;s/^# //;2,$p' "$0" | head -n 28
             exit 0
             ;;
         *)
@@ -167,6 +179,18 @@ build_mesh_image() {
     if [[ $DO_MESH_IMAGE -eq 1 ]]; then
         info "Building mesh container image orchestra-mesh:1.1..."
         "${ROOT_DIR}/scripts/build_mesh.sh" --image
+    fi
+}
+
+load_images() {
+    if [[ $DO_LOAD_IMAGES -eq 1 ]]; then
+        info "Loading orchestra-daemon and orchestra-mesh images into node containers..."
+        if [[ -n "$CLUSTER_FILTER" ]]; then
+            "${ROOT_DIR}/scripts/load-images.sh" --cluster "$CLUSTER_FILTER"
+        else
+            "${ROOT_DIR}/scripts/load-images.sh"
+        fi
+        success "Images loaded into node containers."
     fi
 }
 
@@ -260,6 +284,11 @@ fi
 # Allow standalone `./setup.sh --mesh-image` without requiring --build
 if [[ $DO_BUILD -eq 0 && $DO_MESH_IMAGE -eq 1 ]]; then
     build_mesh_image
+fi
+
+# Load images into running node containers when --load-images is passed
+if [[ $DO_LOAD_IMAGES -eq 1 ]]; then
+    load_images
 fi
 
 # ── 5. Install ───────────────────────────────────────────────────────
