@@ -8,9 +8,12 @@
       <span class="pill">{{ version }}</span>
     </a>
     <nav class="nav-links" aria-label="Primary navigation">
-      <a href="#features">Features</a>
+      <a href="#overview">Overview</a>
+      <a href="#capabilities">Capabilities</a>
+      <a href="#compare">Compare</a>
+      <a href="#personas">Personas</a>
       <a href="#architecture">3D Dataplane</a>
-      <a href="#helm">Helm Installer</a>
+      <a href="#helm">Helm</a>
       <a href="#cli">CLI</a>
       <a [href]="repoUrl" target="_blank" rel="noopener noreferrer">GitHub</a>
     </nav>
@@ -19,7 +22,7 @@
 
 <main id="main-content" tabindex="-1">
   <!-- Hero -->
-  <section class="hero container">
+  <section class="hero container" id="top">
     <div class="hero-copy">
       <div class="eyebrow">Rust &middot; eBPF &middot; WireGuard &middot; Kubernetes v1.35–v1.37</div>
       <h1>
@@ -32,11 +35,9 @@
         tunnels, native BGP, isolated Linux table <code>200</code>, and safe eBPF hooks.
       </p>
       <div class="hero-actions">
-        <a class="btn btn-primary" href="#helm">Install via Helm</a>
-        <a class="btn btn-secondary" [href]="helmRepoUrl + 'index.yaml'" target="_blank" rel="noopener">
-          Helm index.yaml
-        </a>
-        <a class="btn btn-ghost" [href]="repoUrl" target="_blank" rel="noopener">View Source &rarr;</a>
+        <a class="btn btn-primary" href="#personas">Persona Guides</a>
+        <a class="btn btn-secondary" href="#helm">Install via Helm</a>
+        <a class="btn btn-ghost" [href]="repoUrl" target="_blank" rel="noopener noreferrer">View Source &rarr;</a>
       </div>
       <div class="stats-row">
         <div class="stat">
@@ -69,10 +70,27 @@
     </div>
   </section>
 
-  <!-- Features -->
-  <section id="features" class="section container">
+  <!-- Overview -->
+  <section id="overview" class="section container">
     <div class="section-head">
-      <h2>Built for Real Multi-CNI Clusters</h2>
+      <h2>Introducing Orchestra</h2>
+      <p>One control plane to create Kubernetes clusters, enforce safe eBPF isolation, and connect heterogeneous CNIs.</p>
+    </div>
+    <div class="grid-3">
+      @for (p of overviewPillars; track p.title) {
+        <article class="card pillar">
+          <span class="card-badge">{{ p.badge }}</span>
+          <h3>{{ p.title }}</h3>
+          <p>{{ p.description }}</p>
+        </article>
+      }
+    </div>
+  </section>
+
+  <!-- Capabilities -->
+  <section id="capabilities" class="section container">
+    <div class="section-head">
+      <h2>Capabilities &amp; What Orchestra Can Do</h2>
       <p>Zero vendor mesh lock-in. Cilium and Calico keep local ownership; Orchestra owns cross-cluster networking.</p>
     </div>
     <div class="grid-3">
@@ -86,11 +104,126 @@
     </div>
   </section>
 
-  <!-- Architecture -->
+  <!-- Comparison Table -->
+  <section id="compare" class="section container">
+    <div class="section-head">
+      <h2>Orchestra vs kind, minikube &amp; k3s</h2>
+      <p>How Orchestra compares when you need multi-cluster, multi-CNI networking and eBPF dataplane control.</p>
+    </div>
+    <div class="table-wrap" role="region" aria-label="Comparison of Orchestra, kind, minikube, and k3s" tabindex="0">
+      <table class="compare-table">
+        <thead>
+          <tr>
+            <th scope="col">Capability</th>
+            <th scope="col" class="col-orch">Orchestra</th>
+            <th scope="col">kind</th>
+            <th scope="col">minikube</th>
+            <th scope="col">k3s</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of comparisonRows; track row.capability) {
+            <tr>
+              <th scope="row">{{ row.capability }}</th>
+              <td class="col-orch">{{ row.orchestra }}</td>
+              <td>{{ row.kind }}</td>
+              <td>{{ row.minikube }}</td>
+              <td>{{ row.k3s }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Persona Guides (Manifest or Helm) -->
+  <section id="personas" class="section container">
+    <div class="section-head">
+      <h2>Guides by Persona: Manifest or Helm</h2>
+      <p>Choose your role and switch between declarative YAML manifests and reusable Helm commands.</p>
+      <div class="persona-bar">
+        <div class="tabs" role="tablist" aria-label="User personas">
+          @for (p of personas; track p.id) {
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="activePersona() === p.id"
+              [class.active]="activePersona() === p.id"
+              (click)="activePersona.set(p.id)"
+            >
+              {{ p.label }}
+            </button>
+          }
+        </div>
+        <div class="mode-switch" role="group" aria-label="Deployment method">
+          <button
+            type="button"
+            [class.active]="guideMode() === 'manifest'"
+            [attr.aria-pressed]="guideMode() === 'manifest'"
+            (click)="guideMode.set('manifest')"
+          >
+            Manifest (YAML)
+          </button>
+          <button
+            type="button"
+            [class.active]="guideMode() === 'helm'"
+            [attr.aria-pressed]="guideMode() === 'helm'"
+            (click)="guideMode.set('helm')"
+          >
+            Helm Chart
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="persona-panel" role="tabpanel">
+      <div class="persona-meta">
+        <span class="card-badge">{{ currentPersona().role }}</span>
+        <h3>{{ currentPersona().goal }}</h3>
+        <p>{{ currentPersona().whenToUse }}</p>
+        <ul class="persona-tips">
+          @for (tip of currentPersona().tips; track tip) {
+            <li>{{ tip }}</li>
+          }
+        </ul>
+      </div>
+
+      <div class="code-panel">
+        <div class="code-header">
+          <span>{{ guideMode() === 'manifest' ? currentPersona().manifestFile : 'helm command' }}</span>
+          <button
+            type="button"
+            class="copy-btn"
+            (click)="
+              copyText(
+                guideMode() === 'manifest'
+                  ? currentPersona().manifestSnippet
+                  : currentPersona().helmSnippet,
+                'persona-' + currentPersona().id + '-' + guideMode()
+              )
+            "
+          >
+            {{
+              copiedKey() === 'persona-' + currentPersona().id + '-' + guideMode()
+                ? 'Copied!'
+                : 'Copy'
+            }}
+          </button>
+        </div>
+        <pre><code>{{
+          guideMode() === 'manifest'
+            ? currentPersona().manifestSnippet
+            : currentPersona().helmSnippet
+        }}</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3D Architecture -->
   <section id="architecture" class="section container">
     <div class="section-head">
       <h2>3D Cross-Cluster Dataplane Flow</h2>
-      <p>Drag to orbit in 3D, switch packet direction or speed, and click any layer to inspect CNI vs Orchestra ownership.</p>
+      <p>Drag to orbit in 3D, use arrow keys, switch packet direction or speed, and click any layer to inspect CNI vs Orchestra ownership.</p>
     </div>
 
     <app-dataplane-3d />

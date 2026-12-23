@@ -13,6 +13,26 @@ interface CliCommand {
   desc: string;
 }
 
+interface ComparisonRow {
+  capability: string;
+  orchestra: string;
+  kind: string;
+  minikube: string;
+  k3s: string;
+}
+
+interface PersonaGuide {
+  id: 'developer' | 'platform' | 'netsec' | 'sre';
+  label: string;
+  role: string;
+  goal: string;
+  whenToUse: string;
+  manifestSnippet: string;
+  manifestFile: string;
+  helmSnippet: string;
+  tips: string[];
+}
+
 @Component({
   selector: 'app-root',
   imports: [FormsModule, Dataplane3dComponent],
@@ -35,6 +55,12 @@ export class App {
 
   readonly copiedKey = signal<string | null>(null);
   readonly activeTab = signal<'mesh' | 'cluster' | 'ebpf'>('mesh');
+  readonly activePersona = signal<'developer' | 'platform' | 'netsec' | 'sre'>('developer');
+  readonly guideMode = signal<'manifest' | 'helm'>('manifest');
+
+  readonly currentPersona = computed(
+    () => this.personas.find((p) => p.id === this.activePersona()) ?? this.personas[0],
+  );
 
   readonly helmCommand = computed(() => {
     const lines = [
@@ -53,18 +79,39 @@ export class App {
     return lines.join('\n');
   });
 
+  readonly overviewPillars: FeatureCard[] = [
+    {
+      badge: '01',
+      title: 'What Is Orchestra?',
+      description:
+        'A 100% safe Rust Kubernetes cluster orchestrator and independent multi-cluster mesh. It provisions multi-node kube-proxy-less clusters in Docker and links Cilium and Calico clusters seamlessly.',
+    },
+    {
+      badge: '02',
+      title: 'What Can It Do?',
+      description:
+        'Spin up v1.35–v1.37 clusters with automatic /16 subnet allocation, run in-kernel eBPF XDP/TC service routing, reconcile Mesh CRDs live, and export services across clusters as *.mesh.local.',
+    },
+    {
+      badge: '03',
+      title: 'Why It Exists',
+      description:
+        'Local tools stop at a single cluster and assume one CNI. Orchestra gives developers, platform teams, and network engineers realistic multi-cluster, multi-CNI behavior on one machine or in CI.',
+    },
+  ];
+
   readonly features: FeatureCard[] = [
     {
       badge: 'RUST',
       title: '100% Safe Rust Control Plane',
       description:
-        'Async Tokio + Tonic gRPC daemon with SQLite state persistence, reconciliation journals, and predictable low memory overhead.',
+        'Async Tokio + Tonic gRPC daemon with SQLite state persistence, operation journals, reconciliation checkpoints, and predictable low memory overhead.',
     },
     {
       badge: 'CNI',
       title: 'Heterogeneous Cilium & Calico',
       description:
-        'Connect Cilium and Calico clusters independently without relying on Cilium Cluster Mesh or Calico native mesh control planes.',
+        'Connect Cilium and Calico clusters independently without relying on Cilium Cluster Mesh or Calico native multi-cluster control planes.',
     },
     {
       badge: 'EBPF',
@@ -88,7 +135,269 @@ export class App {
       badge: 'OBS',
       title: 'Prometheus Metrics & Audit Logs',
       description:
-        'Built-in /metrics and /healthz HTTP server on :9090, structured audit events, and optional ServiceMonitor auto-detection.',
+        'Built-in /metrics and /healthz HTTP server on :9090, structured audit events, and automatic ServiceMonitor CRD detection.',
+    },
+    {
+      badge: 'SUBNET',
+      title: 'Dynamic IPAM & Subnets',
+      description:
+        'Automatically picks the first conflict-free /16 block in 172.16–172.31 and rejects overlapping Pod or Service CIDRs before routing.',
+    },
+    {
+      badge: 'SEC',
+      title: 'Least-Privilege & Default-Deny',
+      description:
+        'Mesh Agent runs without privileged: true using only NET_ADMIN, BPF, PERFMON, and IPC_LOCK. Cross-cluster policies default to Deny.',
+    },
+    {
+      badge: 'FED',
+      title: 'Optional Community Mesh',
+      description:
+        'Built-in community_mesh module (disabled by default) federates existing Cilium Cluster Mesh or Calico/Tigera domains via VRF tables.',
+    },
+  ];
+
+  readonly comparisonRows: ComparisonRow[] = [
+    {
+      capability: 'Primary Focus',
+      orchestra: 'Multi-cluster + eBPF mesh orchestrator',
+      kind: 'Single-cluster K8s in Docker (CI)',
+      minikube: 'Local single-node dev VM/container',
+      k3s: 'Lightweight production/edge K8s distro',
+    },
+    {
+      capability: 'Multi-Cluster Native Mesh',
+      orchestra: 'Yes (WireGuard + BGP + *.mesh.local)',
+      kind: 'No (manual networking/external tools)',
+      minikube: 'No (separate profiles only)',
+      k3s: 'No (external mesh required)',
+    },
+    {
+      capability: 'Heterogeneous CNI (Cilium ↔ Calico)',
+      orchestra: 'Yes — first-class, sidecarless',
+      kind: 'Single CNI per cluster (manual)',
+      minikube: 'Single CNI flag per profile',
+      k3s: 'Flannel default (manual swap)',
+    },
+    {
+      capability: 'kube-proxy-less eBPF Dataplane',
+      orchestra: 'Built-in XDP/TC + Cilium KPR',
+      kind: 'Manual disable + CNI install',
+      minikube: 'Manual config',
+      k3s: 'Optional (--disable-kube-proxy)',
+    },
+    {
+      capability: 'Control Plane Language & DB',
+      orchestra: 'Rust (Tokio/Tonic) + SQLite journal',
+      kind: 'Go CLI (ephemeral config)',
+      minikube: 'Go CLI (local profile JSON)',
+      k3s: 'Go binary + SQLite/etcd/dqlite',
+    },
+    {
+      capability: 'Pod/Service CIDR Overlap Guard',
+      orchestra: 'Automatic validation + rejection',
+      kind: 'Manual',
+      minikube: 'Manual',
+      k3s: 'Manual',
+    },
+    {
+      capability: 'Declarative Cluster + Mesh CRDs',
+      orchestra: 'Yes (orchestra.io + mesh.orchestra.io)',
+      kind: 'Cluster config YAML only',
+      minikube: 'Flags / profiles',
+      k3s: 'Server flags / config.yaml',
+    },
+    {
+      capability: 'Least-Privilege Mesh Agent',
+      orchestra: 'Yes (no privileged: true, hook probe)',
+      kind: 'N/A',
+      minikube: 'N/A',
+      k3s: 'N/A',
+    },
+  ];
+
+  readonly personas: PersonaGuide[] = [
+    {
+      id: 'developer',
+      label: 'Developer',
+      role: 'Cloud-Native Developer',
+      goal: 'Spin up realistic Cilium or Calico clusters quickly and test multi-service apps locally.',
+      whenToUse: 'Use YAML manifests for reproducible local clusters checked into your app repository, or Helm to attach an existing cluster to a shared mesh.',
+      manifestFile: 'dev-cluster.yaml',
+      manifestSnippet: `apiVersion: orchestra.io/v1alpha1
+kind: Cluster
+metadata:
+  name: dev-cluster
+spec:
+  kubernetes_version: v1.37.1
+  nodes:
+    control_plane:
+      count: 1
+      image: orchestra-node:1.37.1
+    workers:
+      count: 2
+      image: orchestra-node:1.37.1
+  network:
+    cni: cilium
+    service_proxy: none
+    pod_cidr: 10.38.0.0/16
+    service_cidr: 10.116.0.0/12
+  ebpf:
+    enabled: true
+
+# Apply with:
+# orchestra cluster create dev-cluster --config dev-cluster.yaml`,
+      helmSnippet: `helm repo add orchestra https://msaeedb40.github.io/orchestra/
+helm repo update
+
+helm upgrade --install orchestra orchestra/orchestra \\
+  -n orchestra-system --create-namespace \\
+  --set mesh.agent.clusterName=dev-cluster \\
+  --set mesh.agent.cni=cilium \\
+  --set persistence.enabled=false`,
+      tips: [
+        'Use orchestra node exec -it dev-cluster-worker-0 -- sh to debug directly inside a node.',
+        'Keep persistence.enabled=false for ephemeral dev setups that you recreate frequently.',
+      ],
+    },
+    {
+      id: 'platform',
+      label: 'Platform Eng',
+      role: 'Platform / DevOps Engineer',
+      goal: 'Standardize heterogeneous Cilium and Calico clusters with declarative Mesh topology and reusable Helm releases.',
+      whenToUse: 'Deploy the agent with the reusable Helm chart (one chart for every cluster) and drive topology, exports, and imports through a single Mesh CR manifest.',
+      manifestFile: 'mymesh.yaml',
+      manifestSnippet: `apiVersion: mesh.orchestra.io/v1alpha1
+kind: Mesh
+metadata:
+  name: orchestra-mesh
+  namespace: orchestra-system
+spec:
+  enabled: true
+  transport:
+    type: WireGuard
+    wireguardPort: 51820
+    tunnelInterface: orch-net0
+  security:
+    trustDomain: mesh.local
+    mutualTLS: true
+    encryption: true
+  clusters:
+    - name: mycluster0
+      cni: cilium
+      endpoint:
+        address: 172.24.0.2
+        port: 51820
+      networking:
+        podCIDR: [10.38.0.0/16]
+        serviceCIDR: 10.116.0.0/12
+    - name: mycluster6
+      cni: calico
+      endpoint:
+        address: 172.25.0.2
+        port: 51820
+      networking:
+        podCIDR: [10.40.0.0/16]
+        serviceCIDR: 10.98.0.0/12
+
+# Apply with:
+# kubectl apply -f mymesh.yaml`,
+      helmSnippet: `# Cluster A (Cilium)
+helm upgrade --install orchestra orchestra/orchestra \\
+  -n orchestra-system --create-namespace \\
+  -f ./deployments/kubernetes/mesh-values.yaml \\
+  --set mesh.agent.clusterName=mycluster0 \\
+  --set mesh.agent.cni=cilium
+
+# Cluster B (Calico)
+helm upgrade --install orchestra orchestra/orchestra \\
+  -n orchestra-system --create-namespace \\
+  -f ./deployments/kubernetes/mesh-values.yaml \\
+  --set mesh.agent.clusterName=mycluster6 \\
+  --set mesh.agent.cni=calico`,
+      tips: [
+        'Use ./scripts/load-images.sh --cluster <name> to import local images into containerd k8s.io.',
+        'Helm auto-skips ServiceMonitor if monitoring.coreos.com/v1 CRDs are absent.',
+      ],
+    },
+    {
+      id: 'netsec',
+      label: 'Net / Sec',
+      role: 'Networking & Security Engineer',
+      goal: 'Enforce isolated eBPF pins, table 200 routing, WireGuard encryption, default-deny policies, and optional federation.',
+      whenToUse: 'Use the Mesh CR to declare explicit service exports/imports and strict Pod CIDR boundaries, and toggle community_mesh in Helm only when federating vendor meshes.',
+      manifestFile: 'secure-mesh.yaml',
+      manifestSnippet: `apiVersion: mesh.orchestra.io/v1alpha1
+kind: Mesh
+metadata:
+  name: secure-mesh
+  namespace: orchestra-system
+spec:
+  enabled: true
+  security:
+    trustDomain: mesh.local
+    mutualTLS: true
+    encryption: true
+  clusters:
+    - name: prod-cilium
+      cni: cilium
+      endpoint:
+        address: 172.24.0.2
+        port: 51820
+      networking:
+        podCIDR: [10.38.0.0/16]
+        serviceCIDR: 10.116.0.0/12
+      services:
+        export:
+          - { namespace: orchestra-system, name: prod-api }
+        import:
+          - { namespace: orchestra-system, name: partner-api }
+
+# Non-exported services are denied by default.`,
+      helmSnippet: `# Optional federation for existing Cilium Cluster Mesh / Calico domains
+helm upgrade --install orchestra orchestra/orchestra \\
+  -n orchestra-system --create-namespace \\
+  --set mesh.agent.clusterName=prod-cilium \\
+  --set mesh.agent.cni=cilium \\
+  --set community_mesh.enabled=true \\
+  --set community_mesh.vrfTable=300 \\
+  --set community_mesh.gateway.enabled=true \\
+  --set community_mesh.gateway.wireguard.port=51821`,
+      tips: [
+        'Orchestra pins strictly under /sys/fs/bpf/orchestra/mesh/ and never detaches Cilium/Calico hooks.',
+        'All traffic uses Linux table 200 and rule priority 200 to avoid colliding with Cilium fwmark rules.',
+      ],
+    },
+    {
+      id: 'sre',
+      label: 'SRE / CI',
+      role: 'SRE & CI/CD Engineer',
+      goal: 'Validate charts, monitor mesh health on :9090/metrics, and run clean teardown/rollback workflows.',
+      whenToUse: 'Use ci/test-values.yaml in automated pipelines for fast lint/template checks, and query /metrics, /healthz, and meshes/status in monitoring.',
+      manifestFile: 'ci-check.sh',
+      manifestSnippet: `# Validate Mesh CRD & inspect live status
+kubectl apply -f ./mymesh.yaml
+kubectl get mesh orchestra-mesh -n orchestra-system -o yaml
+
+# Check Prometheus metrics & health directly from the agent
+kubectl exec -n orchestra-system ds/orchestra-mesh-agent -- \\
+  curl -sf http://127.0.0.1:9090/healthz
+kubectl exec -n orchestra-system ds/orchestra-mesh-agent -- \\
+  curl -sf http://127.0.0.1:9090/metrics | grep orchestra_mesh_`,
+      helmSnippet: `# Fast CI lint + template check (no PVC required)
+helm lint --strict ./deployments/kubernetes/orchestra \\
+  -f ./deployments/kubernetes/orchestra/ci/test-values.yaml
+
+helm template orchestra ./deployments/kubernetes/orchestra \\
+  -n orchestra-system \\
+  -f ./deployments/kubernetes/orchestra/ci/test-values.yaml
+
+# Clean uninstall (preserves Cilium/Calico BPF paths)
+helm uninstall orchestra -n orchestra-system`,
+      tips: [
+        'Monitor orchestra_mesh_reconcile_errors_total and orchestra_mesh_reconcile_duration_ms.',
+        'Setting spec.enabled: false withdraws Orchestra-owned routes and tunnels cleanly.',
+      ],
     },
   ];
 
