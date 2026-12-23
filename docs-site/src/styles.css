@@ -49,10 +49,15 @@ a:hover {
 
 .skip-link {
   position: fixed;
-  top: -100px;
+  top: 12px;
   left: 16px;
   z-index: 100;
-  padding: 10px 16px;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
   background: var(--accent);
   color: #04101d;
   font-weight: 700;
@@ -60,8 +65,13 @@ a:hover {
   text-decoration: none;
 }
 
-.skip-link:focus {
-  top: 12px;
+.skip-link:focus,
+.skip-link:focus-visible {
+  width: auto;
+  height: auto;
+  padding: 10px 16px;
+  overflow: visible;
+  clip-path: none;
 }
 
 :focus-visible {
