@@ -495,13 +495,21 @@ h1 {
   padding: 28px 24px 48px;
   border-top: 1px solid var(--border);
   margin-top: 24px;
-  color: var(--text-muted);
+  color: var(--text);
   font-size: 0.86rem;
 }
 
 .footer-links {
   display: flex;
   gap: 18px;
+}
+
+.footer-links a {
+  color: var(--text);
+}
+
+.footer-links a:hover {
+  color: var(--accent);
 }
 
 .card.pillar {
