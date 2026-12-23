@@ -71,7 +71,10 @@ impl FederationCoordinator {
                 "community_mesh is disabled".to_string(),
             ));
         }
-        if !self.authorization.is_authorized(source_domain, target_domain, &prefix) {
+        if !self
+            .authorization
+            .is_authorized(source_domain, target_domain, &prefix)
+        {
             return Err(MeshError::PolicyDenied(format!(
                 "prefix '{prefix}' is not authorized for federation {source_domain} -> {target_domain}"
             )));

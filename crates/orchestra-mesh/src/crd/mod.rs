@@ -656,8 +656,14 @@ mod tests {
         assert_eq!(status.conditions[0].status, "True");
 
         // Declared exports & imports from the Mesh CR must be registered in ServiceDiscovery.
-        assert!(cp.discovery.is_exported("orchestra-system", "mycluster0-api"));
-        assert!(cp.discovery.is_exported("orchestra-system", "mycluster6-api"));
+        assert!(
+            cp.discovery
+                .is_exported("orchestra-system", "mycluster0-api")
+        );
+        assert!(
+            cp.discovery
+                .is_exported("orchestra-system", "mycluster6-api")
+        );
         assert!(
             cp.discovery
                 .is_imported_by("mycluster0", "orchestra-system", "mycluster6-api")

@@ -55,7 +55,9 @@ pub fn ensure_orchestra_rule(destination: Ipv4Net) -> Result<(), MeshError> {
     let table = ORCHESTRA_ROUTE_TABLE.to_string();
     let prio = ORCHESTRA_RULE_PRIORITY.to_string();
     let out = Command::new("ip")
-        .args(["rule", "add", "to", &dest, "lookup", &table, "priority", &prio])
+        .args([
+            "rule", "add", "to", &dest, "lookup", &table, "priority", &prio,
+        ])
         .output()
         .map_err(|e| MeshError::BgpError(format!("failed to invoke ip rule add: {e}")))?;
     if !out.status.success() {
@@ -73,7 +75,9 @@ pub fn delete_orchestra_rule(destination: Ipv4Net) -> Result<(), MeshError> {
     let table = ORCHESTRA_ROUTE_TABLE.to_string();
     let prio = ORCHESTRA_RULE_PRIORITY.to_string();
     let out = Command::new("ip")
-        .args(["rule", "del", "to", &dest, "lookup", &table, "priority", &prio])
+        .args([
+            "rule", "del", "to", &dest, "lookup", &table, "priority", &prio,
+        ])
         .output()
         .map_err(|e| MeshError::BgpError(format!("failed to invoke ip rule del: {e}")))?;
     if !out.status.success() {

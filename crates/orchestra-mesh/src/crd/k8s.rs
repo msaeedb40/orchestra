@@ -83,9 +83,9 @@ impl InClusterCurlClient {
 
         cmd.arg(&url);
 
-        let output = cmd
-            .output()
-            .map_err(|e| MeshError::ProviderError(format!("failed to invoke curl for {url}: {e}")))?;
+        let output = cmd.output().map_err(|e| {
+            MeshError::ProviderError(format!("failed to invoke curl for {url}: {e}"))
+        })?;
 
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
@@ -188,9 +188,11 @@ mod tests {
             name: &str,
             status: &MeshStatus,
         ) -> Result<(), MeshError> {
-            self.patched
-                .borrow_mut()
-                .push((namespace.to_string(), name.to_string(), status.clone()));
+            self.patched.borrow_mut().push((
+                namespace.to_string(),
+                name.to_string(),
+                status.clone(),
+            ));
             Ok(())
         }
     }
