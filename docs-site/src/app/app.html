@@ -1,0 +1,236 @@
+<header class="navbar">
+  <div class="container nav-inner">
+    <a class="brand" href="#top">
+      <img src="orchestra.jpeg" alt="Orchestra logo" class="brand-logo" />
+      <span>Orchestra</span>
+      <span class="pill">{{ version }}</span>
+    </a>
+    <nav class="nav-links">
+      <a href="#features">Features</a>
+      <a href="#architecture">Mesh Architecture</a>
+      <a href="#helm">Helm Installer</a>
+      <a href="#cli">CLI</a>
+      <a [href]="repoUrl" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <!-- Hero -->
+  <section class="hero container">
+    <div class="hero-copy">
+      <div class="eyebrow">Rust &middot; eBPF &middot; WireGuard &middot; Kubernetes v1.35–v1.37</div>
+      <h1>
+        Multi-Cluster Kubernetes,<br />
+        <span class="gradient-text">Independent &amp; Sidecarless.</span>
+      </h1>
+      <p class="subtitle">
+        Orchestra provisions kube-proxy-less Kubernetes clusters and connects heterogeneous
+        <strong>Cilium</strong> and <strong>Calico</strong> clusters over encrypted WireGuard
+        tunnels, native BGP, isolated Linux table <code>200</code>, and safe eBPF hooks.
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#helm">Install via Helm</a>
+        <a class="btn btn-secondary" [href]="helmRepoUrl + 'index.yaml'" target="_blank" rel="noopener">
+          Helm index.yaml
+        </a>
+        <a class="btn btn-ghost" [href]="repoUrl" target="_blank" rel="noopener">View Source &rarr;</a>
+      </div>
+      <div class="stats-row">
+        <div class="stat">
+          <span class="stat-val">0</span>
+          <span class="stat-lbl">Sidecars injected</span>
+        </div>
+        <div class="stat">
+          <span class="stat-val">Table 200</span>
+          <span class="stat-lbl">Isolated route table</span>
+        </div>
+        <div class="stat">
+          <span class="stat-val">:9090</span>
+          <span class="stat-lbl">Prometheus metrics</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="hero-visual">
+      <div class="image-frame">
+        <img src="orchestra.jpeg" alt="Orchestra Platform" />
+      </div>
+    </div>
+  </section>
+
+  <!-- Features -->
+  <section id="features" class="section container">
+    <div class="section-head">
+      <h2>Built for Real Multi-CNI Clusters</h2>
+      <p>Zero vendor mesh lock-in. Cilium and Calico keep local ownership; Orchestra owns cross-cluster networking.</p>
+    </div>
+    <div class="grid-3">
+      @for (f of features; track f.title) {
+        <article class="card">
+          <span class="card-badge">{{ f.badge }}</span>
+          <h3>{{ f.title }}</h3>
+          <p>{{ f.description }}</p>
+        </article>
+      }
+    </div>
+  </section>
+
+  <!-- Architecture -->
+  <section id="architecture" class="section container">
+    <div class="section-head">
+      <h2>Cross-Cluster Mesh Topology</h2>
+      <p>Clear separation between local CNI dataplanes and Orchestra-owned transport, routing, and optional federation.</p>
+    </div>
+
+    <div class="topology-card">
+      <div class="cluster-box cilium">
+        <div class="cluster-title">Cluster A &middot; Cilium</div>
+        <div class="cluster-meta">Pod CIDR: <code>10.38.0.0/16</code></div>
+        <div class="layer">Local CNI (<code>/sys/fs/bpf/cilium/</code>)</div>
+        <div class="layer orch">Orchestra Mesh Agent (<code>DaemonSet</code>)</div>
+        <div class="layer subtle">Pins: <code>/sys/fs/bpf/orchestra/mesh/</code></div>
+      </div>
+
+      <div class="tunnel-bridge">
+        <span class="bridge-tag">WireGuard UDP :51820</span>
+        <div class="bridge-line"></div>
+        <span class="bridge-sub">Native BGP &middot; Table 200 &middot; mTLS</span>
+        <span class="bridge-sub"><code>*.mesh.local</code></span>
+      </div>
+
+      <div class="cluster-box calico">
+        <div class="cluster-title">Cluster B &middot; Calico</div>
+        <div class="cluster-meta">Pod CIDR: <code>10.40.0.0/16</code></div>
+        <div class="layer">Local CNI (<code>/sys/fs/bpf/calico/</code>)</div>
+        <div class="layer orch">Orchestra Mesh Agent (<code>DaemonSet</code>)</div>
+        <div class="layer subtle">Rule Priority: <code>200</code></div>
+      </div>
+    </div>
+
+    <div class="release-strip">
+      <h3>What's New in {{ version }}</h3>
+      <ul>
+        @for (item of releaseHighlights; track item) {
+          <li>{{ item }}</li>
+        }
+      </ul>
+    </div>
+  </section>
+
+  <!-- Interactive Helm Builder -->
+  <section id="helm" class="section container">
+    <div class="section-head">
+      <h2>Deploy Anywhere with Helm</h2>
+      <p>Hosted directly on GitHub Pages (<code>orchestra-pg</code> branch). Customize your cluster values below.</p>
+    </div>
+
+    <div class="helm-builder">
+      <div class="controls">
+        <label>
+          Cluster Name
+          <input
+            type="text"
+            [ngModel]="clusterName()"
+            (ngModelChange)="clusterName.set($event)"
+            placeholder="mycluster0"
+          />
+        </label>
+        <label>
+          Namespace
+          <input
+            type="text"
+            [ngModel]="namespace()"
+            (ngModelChange)="namespace.set($event)"
+            placeholder="orchestra-system"
+          />
+        </label>
+        <label>
+          CNI Provider
+          <select [ngModel]="cni()" (ngModelChange)="cni.set($event)">
+            <option value="cilium">cilium</option>
+            <option value="calico">calico</option>
+          </select>
+        </label>
+        <label>
+          Tunnel Interface
+          <input
+            type="text"
+            [ngModel]="tunnelInterface()"
+            (ngModelChange)="tunnelInterface.set($event)"
+            placeholder="orch-net0"
+          />
+        </label>
+        <label>
+          WireGuard Port
+          <input
+            type="number"
+            [ngModel]="wireguardPort()"
+            (ngModelChange)="wireguardPort.set(+$event)"
+          />
+        </label>
+        <div class="toggles">
+          <label class="toggle">
+            <input
+              type="checkbox"
+              [ngModel]="persistence()"
+              (ngModelChange)="persistence.set($event)"
+            />
+            <span>SQLite Persistence (PVC)</span>
+          </label>
+          <label class="toggle">
+            <input
+              type="checkbox"
+              [ngModel]="communityMesh()"
+              (ngModelChange)="communityMesh.set($event)"
+            />
+            <span>Enable <code>community_mesh</code> federation</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="code-panel">
+        <div class="code-header">
+          <span>helm command</span>
+          <button type="button" class="copy-btn" (click)="copyText(helmCommand(), 'helm')">
+            {{ copiedKey() === 'helm' ? 'Copied!' : 'Copy' }}
+          </button>
+        </div>
+        <pre><code>{{ helmCommand() }}</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- CLI Reference -->
+  <section id="cli" class="section container">
+    <div class="section-head">
+      <h2>CLI Quick Reference</h2>
+      <div class="tabs">
+        <button [class.active]="activeTab() === 'mesh'" (click)="activeTab.set('mesh')">Mesh</button>
+        <button [class.active]="activeTab() === 'cluster'" (click)="activeTab.set('cluster')">Clusters</button>
+        <button [class.active]="activeTab() === 'ebpf'" (click)="activeTab.set('ebpf')">eBPF &amp; System</button>
+      </div>
+    </div>
+
+    <div class="cli-list">
+      @for (entry of cliGroups[activeTab()]; track entry.cmd) {
+        <div class="cli-row">
+          <code>{{ entry.cmd }}</code>
+          <span class="cli-desc">{{ entry.desc }}</span>
+          <button type="button" class="copy-mini" (click)="copyText(entry.cmd, entry.cmd)">
+            {{ copiedKey() === entry.cmd ? 'Copied' : 'Copy' }}
+          </button>
+        </div>
+      }
+    </div>
+  </section>
+</main>
+
+<footer class="footer container">
+  <span>Orchestra {{ version }} &middot; Apache-2.0 License</span>
+  <div class="footer-links">
+    <a [href]="helmRepoUrl + 'index.yaml'" target="_blank" rel="noopener">Helm Index</a>
+    <a [href]="repoUrl + '/blob/main/CHANGELOG.md'" target="_blank" rel="noopener">Changelog</a>
+    <a [href]="repoUrl" target="_blank" rel="noopener">GitHub</a>
+  </div>
+</footer>

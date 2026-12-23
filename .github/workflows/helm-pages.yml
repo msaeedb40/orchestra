@@ -1,10 +1,11 @@
-name: Publish Helm Chart
+name: Publish Helm Chart & Angular UI
 
 on:
   push:
     branches: [main]
     paths:
       - "deployments/kubernetes/orchestra/**"
+      - "docs-site/**"
       - ".github/workflows/helm-pages.yml"
     tags:
       - "v*"
@@ -15,11 +16,24 @@ permissions:
 
 jobs:
   publish:
-    name: Package & Publish to orchestra-pg
+    name: Build Angular UI & Publish Helm Repo to orchestra-pg
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: docs-site/package-lock.json
+
+      - name: Build Angular UI (docs-site)
+        working-directory: docs-site
+        run: |
+          npm ci
+          npx ng build --configuration production --base-href /orchestra/
 
       - name: Setup Helm
         uses: azure/setup-helm@v4
@@ -44,8 +58,11 @@ jobs:
             git -C /tmp/gh-pages rm -rf . || true
           fi
 
-      - name: Update repository index and push
+      - name: Copy Angular UI, update Helm index, and push
         run: |
+          # Keep existing packaged .tgz charts & index.yaml while refreshing the Angular UI.
+          cp -r docs-site/dist/docs-site/browser/* /tmp/gh-pages/
+          touch /tmp/gh-pages/.nojekyll
           cp /tmp/helm-chart/orchestra-*.tgz /tmp/gh-pages/
           if [ -f /tmp/gh-pages/index.yaml ]; then
             helm repo index /tmp/gh-pages \
@@ -57,8 +74,8 @@ jobs:
           fi
           git -C /tmp/gh-pages add -A
           if git -C /tmp/gh-pages diff --cached --quiet; then
-            echo "No chart changes to publish."
+            echo "No changes to publish."
           else
-            git -C /tmp/gh-pages commit -m "chore(helm): publish Orchestra chart"
+            git -C /tmp/gh-pages commit -m "chore(pages): publish Orchestra Angular UI & Helm chart"
             git -C /tmp/gh-pages push -u origin orchestra-pg
           fi
