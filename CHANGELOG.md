@@ -6,6 +6,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [1.2.1] - 2026-12-23 (Minor update)
+
+### issues fixed
+- Fixed `mesh.agent.cni` default in `deployments/kubernetes/orchestra/values.yaml` (was `["",""]`) to accept `"cilium"` or `"calico"` with Helm render-time validation in `templates/mesh-agent-configmap.yaml`.
+- Fixed `scripts/load-images.sh` temp tarball path (host `/tmp` + `mkdir -p /orchestra/images` inside node containers) so containerd `ctr -n k8s.io images import` succeeds reliably.
+- Aligned `orchestra-mesh` runtime image (`deployments/docker/Dockerfile.mesh`) with `curl` for live in-cluster `Mesh` CR reads and `meshes/status` patching.
+- Fixed missing Orchestra BPF pin directory initialization in `MeshAgent::start()` by calling `pins::ensure_mesh_pin_dirs()` (`/sys/fs/bpf/orchestra/mesh/{programs,maps,links,pins}`) without touching Cilium/Calico paths.
+- Aligned `mycluster0` (`10.38.0.0/16`) and `mycluster6` (`172.25.0.2`) configuration with live cluster topology.
+
+### added
+- **Live `Mesh` CRD Reconciliation (`crates/orchestra-mesh/src/crd/`)**: Added canonical `mesh.orchestra.io/v1alpha1` types, Pod CIDR overlap validation, `MeshCrdClient` / `InClusterCurlClient`, `reconcile_from_client()`, `meshes/status` patching, and `Mesh.spec.clusters[].services.{export,import}` reconciliation.
+- **Policy-Routing Rule Helpers (`provider_adapters/linux/routes.rs`)**: Added `ORCHESTRA_RULE_PRIORITY = 200`, `rule_matches_orchestra_table()`, `ensure_orchestra_rule()`, and `delete_orchestra_rule()` isolating Orchestra routes in table `200`.
+- **Network Backend & WireGuard Lifecycle (`provider_adapters/linux/backend.rs`, `tunnel/wireguard.rs`, `capabilities.rs`)**: Added `NetworkBackend` / `IpWgBackend`, `WIREGUARD_MTU_OVERHEAD`, `recommended_tunnel_mtu()`, zero-downtime `rotate_peer_key()`, `RpFilterMode` / `read_rp_filter()`, and `preflight_tunnel_mtu()`.
+- **Pre-Attach Hook Probe & Observability (`data_plane/hook_probe.rs`, `observability/mod.rs`)**: Added non-destructive XDP/TC hook inspection before attaching mesh hooks, Prometheus `/metrics` + `/healthz` HTTP server (`ORCHESTRA_METRICS_ADDR`, default `0.0.0.0:9090`), and structured audit logging (`orchestra_mesh::audit`).
+- **Optional Community Mesh (`crates/orchestra-mesh/src/community_mesh/`, Helm `community-mesh-configmap.yaml`)**: Added provider-mesh federation module (`domain`, `gateway`, `route_authorization`, `cross_domain_routing`, `federation`, `reconciliation`) disabled by default (`community_mesh.enabled: false`).
+- **Image Loader Script (`scripts/load-images.sh`)**: Added helper to save and import `orchestra-daemon` and `orchestra-mesh` images into all or cluster-filtered `orchestra-node` containers.
+
+### updated
+- Renamed CLI subcommand `orchestra mesh deJoin <cluster>` to `orchestra mesh leave <cluster>` (retaining `deJoin` and `dejoin` as hidden aliases).
+- Updated `deployments/kubernetes/mesh-values.yaml`, `deployments/kubernetes/orchestra/values.yaml`, and `templates/mesh-agent-configmap.yaml` to keep `clusterName`/`cni` reusable per cluster and expose `ORCHESTRA_COMMUNITY_MESH_ENABLED`.
+- Updated `README.md`, `docs/architecture/overview.md`, `docs/configuration/schema.md`, `docs/user-guide/cli-reference.md`, and `docs/user-guide/helm-deployment.md`.
+
+### removed
+- Removed the empty hyphenated placeholder directory `crates/orchestra-mesh/src/community-mesh/` (replaced by `crates/orchestra-mesh/src/community_mesh/`).
+
+
+
+
+
+
+
+
+
+
 ## [1.1.1] - 2026-12-20  (patch - orchestra-mesh to fix errors )     
 
 ### issues are : 
