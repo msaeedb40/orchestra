@@ -1,5 +1,6 @@
 import { Component, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Dataplane3dComponent } from './dataplane-3d/dataplane-3d.component';
 
 interface FeatureCard {
   badge: string;
@@ -14,7 +15,7 @@ interface CliCommand {
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule],
+  imports: [FormsModule, Dataplane3dComponent],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })

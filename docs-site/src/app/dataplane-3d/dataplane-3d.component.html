@@ -1,0 +1,139 @@
+<div class="dp3d-wrapper">
+  <div class="dp3d-toolbar">
+    <div class="dp3d-controls">
+      <button type="button" class="dp-btn" [class.active]="isPlaying()" (click)="isPlaying.set(!isPlaying())">
+        {{ isPlaying() ? 'Pause' : 'Play' }}
+      </button>
+      <div class="dp-group">
+        <button type="button" class="dp-btn" [class.active]="direction() === 'both'" (click)="direction.set('both')">
+          Bidirectional
+        </button>
+        <button type="button" class="dp-btn" [class.active]="direction() === 'forward'" (click)="direction.set('forward')">
+          Cilium &rarr; Calico
+        </button>
+        <button type="button" class="dp-btn" [class.active]="direction() === 'return'" (click)="direction.set('return')">
+          Calico &rarr; Cilium
+        </button>
+      </div>
+      <div class="dp-group">
+        <button type="button" class="dp-btn" [class.active]="speed() === 'slow'" (click)="speed.set('slow')">0.5x</button>
+        <button type="button" class="dp-btn" [class.active]="speed() === 'normal'" (click)="speed.set('normal')">1x</button>
+        <button type="button" class="dp-btn" [class.active]="speed() === 'fast'" (click)="speed.set('fast')">2x</button>
+      </div>
+    </div>
+    <button type="button" class="dp-btn ghost" (click)="resetView()">Reset 3D View</button>
+  </div>
+
+  <div
+    class="dp3d-stage"
+    (pointerdown)="onPointerDown($event)"
+    (pointermove)="onPointerMove($event)"
+    (pointerup)="onPointerUp()"
+    (pointerleave)="onPointerUp()"
+  >
+    <div class="dp3d-hint">Drag to orbit 3D &middot; Click any layer to inspect ownership</div>
+
+    <div
+      class="dp3d-scene"
+      [class.paused]="!isPlaying()"
+      [style.transform]="sceneTransform()"
+      [style.--flow-dur]="durationSec()"
+    >
+      <!-- Glowing 3D ground grid -->
+      <div class="dp3d-grid"></div>
+
+      <!-- Cluster A Stack (Cilium) -->
+      <div class="cluster-stack stack-a">
+        <div class="stack-header cilium">CLUSTER A &middot; CILIUM (10.38.0.0/16)</div>
+        @for (layer of ciliumLayers; track layer.id; let i = $index) {
+          <button
+            type="button"
+            class="plane"
+            [class.selected]="activeLayer()?.id === layer.id"
+            [class.owner-orchestra]="layer.owner === 'orchestra'"
+            [style.transform]="'translateZ(' + (90 - i * 24) + 'px)'"
+            (click)="selectLayer(layer); $event.stopPropagation()"
+          >
+            <span class="plane-dot" [style.background]="layer.accent"></span>
+            <span class="plane-name">{{ layer.label }}</span>
+            <span class="plane-owner">{{ layer.owner === 'orchestra' ? 'ORCHESTRA' : 'CILIUM' }}</span>
+          </button>
+        }
+        <!-- Vertical intra-cluster packet rail -->
+        <div class="vertical-rail rail-a">
+          @if (showForward()) {
+            <span class="v-packet down"></span>
+          }
+          @if (showReturn()) {
+            <span class="v-packet up"></span>
+          }
+        </div>
+      </div>
+
+      <!-- Animated Encrypted WireGuard / BGP Pipe -->
+      <div class="tunnel-pipe">
+        <div class="pipe-label top">WireGuard Encrypted Tunnel &middot; UDP :51820</div>
+        <div class="pipe-shell">
+          <div class="pipe-glow"></div>
+          @if (showForward()) {
+            <span class="h-packet fwd p1"></span>
+            <span class="h-packet fwd p2"></span>
+            <span class="h-packet fwd p3"></span>
+          }
+          @if (showReturn()) {
+            <span class="h-packet ret r1"></span>
+            <span class="h-packet ret r2"></span>
+            <span class="h-packet ret r3"></span>
+          }
+        </div>
+        <div class="pipe-label bottom">Native BGP &middot; Underlay 172.24.0.2 &harr; 172.25.0.2</div>
+      </div>
+
+      <!-- Cluster B Stack (Calico) -->
+      <div class="cluster-stack stack-b">
+        <div class="stack-header calico">CLUSTER B &middot; CALICO (10.40.0.0/16)</div>
+        @for (layer of calicoLayers; track layer.id; let i = $index) {
+          <button
+            type="button"
+            class="plane"
+            [class.selected]="activeLayer()?.id === layer.id"
+            [class.owner-orchestra]="layer.owner === 'orchestra'"
+            [style.transform]="'translateZ(' + (90 - i * 24) + 'px)'"
+            (click)="selectLayer(layer); $event.stopPropagation()"
+          >
+            <span class="plane-dot" [style.background]="layer.accent"></span>
+            <span class="plane-name">{{ layer.label }}</span>
+            <span class="plane-owner">{{ layer.owner === 'orchestra' ? 'ORCHESTRA' : 'CALICO' }}</span>
+          </button>
+        }
+        <div class="vertical-rail rail-b">
+          @if (showForward()) {
+            <span class="v-packet up"></span>
+          }
+          @if (showReturn()) {
+            <span class="v-packet down"></span>
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Layer Inspector Bar -->
+  <div class="dp3d-inspector">
+    @if (activeLayer(); as layer) {
+      <span class="insp-badge" [class.orch]="layer.owner === 'orchestra'">
+        {{ layer.owner === 'orchestra' ? 'Orchestra-Owned' : 'CNI-Owned' }}
+      </span>
+      <strong>{{ layer.label }}:</strong>
+      <span>{{ layer.detail }}</span>
+    } @else {
+      <span class="insp-muted">
+        Legend: <span class="dot cni"></span> Forward traffic (Cilium &rarr; Calico)
+        &nbsp;&middot;&nbsp;
+        <span class="dot ret"></span> Return traffic (Calico &rarr; Cilium)
+        &nbsp;&middot;&nbsp;
+        Click any 3D plane above to inspect ownership boundary.
+      </span>
+    }
+  </div>
+</div>

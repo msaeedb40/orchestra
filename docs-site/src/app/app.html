@@ -79,34 +79,11 @@
   <!-- Architecture -->
   <section id="architecture" class="section container">
     <div class="section-head">
-      <h2>Cross-Cluster Mesh Topology</h2>
-      <p>Clear separation between local CNI dataplanes and Orchestra-owned transport, routing, and optional federation.</p>
+      <h2>3D Cross-Cluster Dataplane Flow</h2>
+      <p>Drag to orbit in 3D, switch packet direction or speed, and click any layer to inspect CNI vs Orchestra ownership.</p>
     </div>
 
-    <div class="topology-card">
-      <div class="cluster-box cilium">
-        <div class="cluster-title">Cluster A &middot; Cilium</div>
-        <div class="cluster-meta">Pod CIDR: <code>10.38.0.0/16</code></div>
-        <div class="layer">Local CNI (<code>/sys/fs/bpf/cilium/</code>)</div>
-        <div class="layer orch">Orchestra Mesh Agent (<code>DaemonSet</code>)</div>
-        <div class="layer subtle">Pins: <code>/sys/fs/bpf/orchestra/mesh/</code></div>
-      </div>
-
-      <div class="tunnel-bridge">
-        <span class="bridge-tag">WireGuard UDP :51820</span>
-        <div class="bridge-line"></div>
-        <span class="bridge-sub">Native BGP &middot; Table 200 &middot; mTLS</span>
-        <span class="bridge-sub"><code>*.mesh.local</code></span>
-      </div>
-
-      <div class="cluster-box calico">
-        <div class="cluster-title">Cluster B &middot; Calico</div>
-        <div class="cluster-meta">Pod CIDR: <code>10.40.0.0/16</code></div>
-        <div class="layer">Local CNI (<code>/sys/fs/bpf/calico/</code>)</div>
-        <div class="layer orch">Orchestra Mesh Agent (<code>DaemonSet</code>)</div>
-        <div class="layer subtle">Rule Priority: <code>200</code></div>
-      </div>
-    </div>
+    <app-dataplane-3d />
 
     <div class="release-strip">
       <h3>What's New in {{ version }}</h3>
