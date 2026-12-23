@@ -100,6 +100,45 @@ export class App {
     },
   ];
 
+  readonly benefits: FeatureCard[] = [
+    {
+      badge: 'COST',
+      title: 'Save Cloud Spend on Multi-Cluster Labs',
+      description:
+        'Test multi-cluster failover, service export/import, and CNI migrations locally or on one CI runner instead of paying for multiple managed cloud clusters.',
+    },
+    {
+      badge: 'SPEED',
+      title: 'Faster CI/CD & Safe Upgrade Testing',
+      description:
+        'Spin up isolated v1.35–v1.37 clusters with dynamic conflict-free /16 subnets to validate Helm charts, NetworkPolicies, and Kubernetes upgrades before touching production.',
+    },
+    {
+      badge: 'FREEDOM',
+      title: 'Zero Vendor Mesh Lock-In',
+      description:
+        'Connect Cilium and Calico clusters without forcing a single CNI across teams or rewriting workloads for Cilium Cluster Mesh or Calico native multi-cluster control planes.',
+    },
+    {
+      badge: 'PERF',
+      title: 'Lower Latency & No Sidecar Overhead',
+      description:
+        'Sidecarless node-level Mesh Agents and kube-proxy-less eBPF routing eliminate per-Pod proxy memory overhead and reduce packet processing cost.',
+    },
+    {
+      badge: 'SAFETY',
+      title: 'Non-Destructive Coexistence',
+      description:
+        'Dedicated Linux routing table 200, isolated /sys/fs/bpf/orchestra/mesh/ pins, pre-attach XDP/TC hook probes, and CIDR overlap rejection protect existing cluster networking.',
+    },
+    {
+      badge: 'GOV',
+      title: 'Security & Audit Readiness by Default',
+      description:
+        'Default-deny cross-cluster policies, least-privilege capabilities (no privileged: true), WireGuard key rotation, and structured audit events come built in.',
+    },
+  ];
+
   readonly features: FeatureCard[] = [
     {
       badge: 'RUST',

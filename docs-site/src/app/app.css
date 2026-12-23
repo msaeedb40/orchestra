@@ -508,6 +508,15 @@ h1 {
   border-top: 2px solid var(--accent);
 }
 
+.card.benefit {
+  border-left: 3px solid var(--accent-2);
+}
+
+.benefit-badge {
+  background: rgba(52, 211, 153, 0.14);
+  color: var(--accent-2);
+}
+
 .table-wrap {
   overflow-x: auto;
   border: 1px solid var(--border);

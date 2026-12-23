@@ -9,6 +9,7 @@
     </a>
     <nav class="nav-links" aria-label="Primary navigation">
       <a href="#overview">Overview</a>
+      <a href="#benefits">Benefits</a>
       <a href="#capabilities">Capabilities</a>
       <a href="#compare">Compare</a>
       <a href="#personas">Personas</a>
@@ -82,6 +83,23 @@
           <span class="card-badge">{{ p.badge }}</span>
           <h3>{{ p.title }}</h3>
           <p>{{ p.description }}</p>
+        </article>
+      }
+    </div>
+  </section>
+
+  <!-- Beneficial Uses -->
+  <section id="benefits" class="section container">
+    <div class="section-head">
+      <h2>Beneficial Uses of Orchestra</h2>
+      <p>Practical outcomes for developers, platform engineers, security teams, and CI/CD pipelines.</p>
+    </div>
+    <div class="grid-3">
+      @for (b of benefits; track b.title) {
+        <article class="card benefit">
+          <span class="card-badge benefit-badge">{{ b.badge }}</span>
+          <h3>{{ b.title }}</h3>
+          <p>{{ b.description }}</p>
         </article>
       }
     </div>
