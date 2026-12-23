@@ -1,24 +1,30 @@
 <div class="dp3d-wrapper">
-  <div class="dp3d-toolbar">
+  <div class="dp3d-toolbar" role="toolbar" aria-label="3D dataplane flow controls">
     <div class="dp3d-controls">
-      <button type="button" class="dp-btn" [class.active]="isPlaying()" (click)="isPlaying.set(!isPlaying())">
+      <button
+        type="button"
+        class="dp-btn"
+        [class.active]="isPlaying()"
+        [attr.aria-pressed]="isPlaying()"
+        (click)="isPlaying.set(!isPlaying())"
+      >
         {{ isPlaying() ? 'Pause' : 'Play' }}
       </button>
-      <div class="dp-group">
-        <button type="button" class="dp-btn" [class.active]="direction() === 'both'" (click)="direction.set('both')">
+      <div class="dp-group" role="group" aria-label="Traffic direction">
+        <button type="button" class="dp-btn" [class.active]="direction() === 'both'" [attr.aria-pressed]="direction() === 'both'" (click)="direction.set('both')">
           Bidirectional
         </button>
-        <button type="button" class="dp-btn" [class.active]="direction() === 'forward'" (click)="direction.set('forward')">
+        <button type="button" class="dp-btn" [class.active]="direction() === 'forward'" [attr.aria-pressed]="direction() === 'forward'" (click)="direction.set('forward')">
           Cilium &rarr; Calico
         </button>
-        <button type="button" class="dp-btn" [class.active]="direction() === 'return'" (click)="direction.set('return')">
+        <button type="button" class="dp-btn" [class.active]="direction() === 'return'" [attr.aria-pressed]="direction() === 'return'" (click)="direction.set('return')">
           Calico &rarr; Cilium
         </button>
       </div>
-      <div class="dp-group">
-        <button type="button" class="dp-btn" [class.active]="speed() === 'slow'" (click)="speed.set('slow')">0.5x</button>
-        <button type="button" class="dp-btn" [class.active]="speed() === 'normal'" (click)="speed.set('normal')">1x</button>
-        <button type="button" class="dp-btn" [class.active]="speed() === 'fast'" (click)="speed.set('fast')">2x</button>
+      <div class="dp-group" role="group" aria-label="Animation speed">
+        <button type="button" class="dp-btn" [class.active]="speed() === 'slow'" [attr.aria-pressed]="speed() === 'slow'" (click)="speed.set('slow')">0.5x</button>
+        <button type="button" class="dp-btn" [class.active]="speed() === 'normal'" [attr.aria-pressed]="speed() === 'normal'" (click)="speed.set('normal')">1x</button>
+        <button type="button" class="dp-btn" [class.active]="speed() === 'fast'" [attr.aria-pressed]="speed() === 'fast'" (click)="speed.set('fast')">2x</button>
       </div>
     </div>
     <button type="button" class="dp-btn ghost" (click)="resetView()">Reset 3D View</button>
@@ -26,6 +32,10 @@
 
   <div
     class="dp3d-stage"
+    role="region"
+    tabindex="0"
+    aria-label="Interactive 3D Orchestra dataplane diagram. Drag or use arrow keys to rotate."
+    (keydown)="onKeyDown($event)"
     (pointerdown)="onPointerDown($event)"
     (pointermove)="onPointerMove($event)"
     (pointerup)="onPointerUp()"
@@ -119,7 +129,7 @@
   </div>
 
   <!-- Layer Inspector Bar -->
-  <div class="dp3d-inspector">
+  <div class="dp3d-inspector" aria-live="polite">
     @if (activeLayer(); as layer) {
       <span class="insp-badge" [class.orch]="layer.owner === 'orchestra'">
         {{ layer.owner === 'orchestra' ? 'Orchestra-Owned' : 'CNI-Owned' }}

@@ -132,6 +132,23 @@ export class Dataplane3dComponent {
     this.rotateY.set(-14);
   }
 
+  onKeyDown(event: KeyboardEvent): void {
+    const step = 4;
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      this.rotateY.set(Math.max(-42, this.rotateY() - step));
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      this.rotateY.set(Math.min(42, this.rotateY() + step));
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      this.rotateX.set(Math.min(48, this.rotateX() + step));
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      this.rotateX.set(Math.max(4, this.rotateX() - step));
+    }
+  }
+
   selectLayer(layer: FlowLayer): void {
     this.activeLayer.set(this.activeLayer()?.id === layer.id ? null : layer);
   }
