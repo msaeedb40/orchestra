@@ -16,9 +16,10 @@
 #   --daemon        Configure & start orchestrad as systemd user service
 #   --smoke-test    Create and destroy a test cluster
 #   --install-cni   Install CNI via Helm (scripts/install-cni.sh)
-#   --cni <NAME>    CNI provider for --install-cni / --smoke-test (default: cilium)
+#    --cni <NAME>    CNI provider for --install-cni / --smoke-test (default: cilium)
 #   --all           Run complete setup flow (default if no flags given)
 #   --no-ebpf       Skip eBPF kernel program build (faster for dev)
+#   --daemon-image  Build orchestra-daemon:1.1 container image
 #   --mesh-image    Build orchestra-mesh:1.1 container image
 #   --load-images   Load orchestra-daemon and orchestra-mesh images into nodes (scripts/load-images.sh)
 #   --cluster <NAME> Target cluster filter for --load-images
@@ -54,6 +55,7 @@ DO_DAEMON=0
 DO_SMOKE=0
 DO_INSTALL_CNI=0
 DO_EBPF=1
+DO_DAEMON_IMAGE=0
 DO_MESH_IMAGE=0
 DO_LOAD_IMAGES=0
 CLUSTER_FILTER=""
@@ -116,6 +118,10 @@ while [[ $# -gt 0 ]]; do
             DO_EBPF=0
             shift
             ;;
+        --daemon-image)
+            DO_DAEMON_IMAGE=1
+            shift
+            ;;
         --mesh-image)
             DO_MESH_IMAGE=1
             shift
@@ -145,7 +151,7 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         -h|--help)
-            sed -ne '/^#/!q;s/^# //;2,$p' "$0" | head -n 28
+            sed -ne '/^#/!q;s/^# //;2,$p' "$0" | head -n 29
             exit 0
             ;;
         *)
@@ -174,6 +180,13 @@ detect_docker() {
     fi
 }
 detect_docker
+
+build_daemon_image() {
+    if [[ $DO_DAEMON_IMAGE -eq 1 ]]; then
+        info "Building daemon container image orchestra-daemon:1.1..."
+        "${ROOT_DIR}/scripts/build_orchestra_daemon.sh" --image
+    fi
+}
 
 build_mesh_image() {
     if [[ $DO_MESH_IMAGE -eq 1 ]]; then
@@ -275,10 +288,16 @@ if [[ $DO_BUILD -eq 1 ]]; then
             info "Node image orchestra-node:${NODE_VERSION} already present in Docker."
         fi
 
+        build_daemon_image
         build_mesh_image
     fi
 
     success "Build completed successfully."
+fi
+
+# Allow standalone `./setup.sh --daemon-image` without requiring --build
+if [[ $DO_BUILD -eq 0 && $DO_DAEMON_IMAGE -eq 1 ]]; then
+    build_daemon_image
 fi
 
 # Allow standalone `./setup.sh --mesh-image` without requiring --build

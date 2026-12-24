@@ -82,7 +82,11 @@ IMAGES_TO_LOAD=()
 for img in "$DAEMON_IMAGE" "$MESH_IMAGE" "$OBSERVE_IMAGE"; do
   if ! docker image inspect "$img" >/dev/null 2>&1; then
     echo "Error: local Docker image '$img' not found" >&2
-    if [[ "$img" == "$OBSERVE_IMAGE" ]]; then
+    if [[ "$img" == "$DAEMON_IMAGE" ]]; then
+      echo "Hint: build it first with ./scripts/build_orchestra_daemon.sh --image" >&2
+    elif [[ "$img" == "$MESH_IMAGE" ]]; then
+      echo "Hint: build it first with ./scripts/build_mesh.sh --image" >&2
+    elif [[ "$img" == "$OBSERVE_IMAGE" ]]; then
       echo "Hint: build it first with ./scripts/build_observe.sh --image" >&2
     fi
     exit 1
@@ -130,7 +134,7 @@ if [[ ${#NODES[@]} -eq 0 ]]; then
 fi
 
 TAR_PATH="$(mktemp /tmp/orchestra-images.XXXXXX.tar)"
-NODE_TAR="/orchestra/images/orchestra-images.tar"
+NODE_TAR="/tmp/orchestra-images.tar"
 cleanup() {
   rm -f "$TAR_PATH"
 }

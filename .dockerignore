@@ -16,7 +16,10 @@ docs/
 !README.md
 
 # Deployment configs
-deployments/
+deployments/*
+!deployments/observability/
+deployments/observability/*
+!deployments/observability/orchestra-backend/
 images/
 
 # CI
