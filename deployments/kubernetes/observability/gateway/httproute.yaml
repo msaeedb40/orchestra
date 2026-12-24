@@ -1,0 +1,55 @@
+# Gateway API v1.7.0 HTTPRoute rules:
+# 1. Redirect HTTP -> HTTPS (301)
+# 2. Route UI traffic to orchestra-ebpf-ui:4200
+# 3. Route REST, WebSocket, and health checks to orchestra-backend:8081
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: orchestra-observability-http-redirect
+  namespace: orchestra-observability
+spec:
+  parentRefs:
+    - name: orchestra-observability-gateway
+      sectionName: http
+  hostnames:
+    - "observe.orchestra.local"
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            port: 443
+            statusCode: 301
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: orchestra-observability-ui
+  namespace: orchestra-observability
+spec:
+  parentRefs:
+    - name: orchestra-observability-gateway
+      sectionName: https-ui
+  hostnames:
+    - "observe.orchestra.local"
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/
+        - path:
+            type: PathPrefix
+            value: /healthz
+        - path:
+            type: PathPrefix
+            value: /readyz
+      backendRefs:
+        - name: orchestra-backend
+          port: 8081
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: orchestra-ebpf-ui
+          port: 4200

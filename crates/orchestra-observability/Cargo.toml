@@ -6,9 +6,14 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 
+[[bin]]
+name = "orchestra-observe"
+path = "src/main.rs"
+
 [dependencies]
 orchestra-common = { workspace = true }
 orchestra-core = { workspace = true }
+orchestra-ebpf = { workspace = true }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

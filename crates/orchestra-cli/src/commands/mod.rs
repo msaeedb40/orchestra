@@ -565,7 +565,7 @@ pub async fn handle_command(
         },
 
         Commands::Ebpf(EbpfArgs { command: ebpf_cmd }) => match ebpf_cmd {
-            EbpfCommands::Enable { interface } => {
+            EbpfCommands::Enable { interface, ui } => {
                 let res = client
                     .ebpf
                     .enable_ebpf(Request::new(EnableEbpfRequest {
@@ -574,6 +574,15 @@ pub async fn handle_command(
                     .await?
                     .into_inner();
                 println!("{}", res.message);
+                if ui {
+                    let ui_url = std::env::var("ORCHESTRA_UI_URL")
+                        .unwrap_or_else(|_| "https://observe.orchestra.local".to_string());
+                    println!("Observability UI:   enabled (read-only via orchestra-backend)");
+                    println!("Dashboard URL:      {ui_url}");
+                    println!(
+                        "Deploy via Helm:    helm upgrade --install orchestra ./deployments/kubernetes/orchestra --set observability.enabled=true --set observability.ui.enabled=true --set observability.backend.enabled=true"
+                    );
+                }
             }
             EbpfCommands::Status | EbpfCommands::Inspect => {
                 let res = client

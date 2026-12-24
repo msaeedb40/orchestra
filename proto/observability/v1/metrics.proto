@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+package observability.v1;
+
+import "orchestra/common/v1/common.proto";
+
+service MetricsService {
+  rpc QueryMetric(QueryMetricRequest) returns (QueryMetricResponse);
+  rpc QueryMetricRange(QueryMetricRangeRequest) returns (QueryMetricRangeResponse);
+}
+
+message QueryMetricRequest {
+  string query = 1;
+  string cluster_id = 2;
+}
+
+message MetricSample {
+  map<string, string> labels = 1;
+  double value = 2;
+  orchestra.common.v1.Timestamp timestamp = 3;
+}
+
+message QueryMetricResponse {
+  string source = 1;   // prometheus
+  bool degraded = 2;
+  string message = 3;
+  repeated MetricSample samples = 4;
+}
+
+message QueryMetricRangeRequest {
+  string query = 1;
+  string cluster_id = 2;
+  int64 start_unix_seconds = 3;
+  int64 end_unix_seconds = 4;
+  string step = 5;
+}
+
+message MetricSeries {
+  map<string, string> labels = 1;
+  repeated MetricSample points = 2;
+}
+
+message QueryMetricRangeResponse {
+  string source = 1;
+  bool degraded = 2;
+  string message = 3;
+  repeated MetricSeries series = 4;
+}

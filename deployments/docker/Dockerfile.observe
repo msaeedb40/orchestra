@@ -1,0 +1,109 @@
+# syntax=docker/dockerfile:1.7
+
+ARG RUST_VERSION=1.99.1
+ARG DEBIAN_CODENAME=bookworm
+
+# ---------------------------------------------------------------------------
+# Stage 1: Builder for Orchestra Observability + eBPF Telemetry Engine
+# ---------------------------------------------------------------------------
+FROM rust:${RUST_VERSION}-${DEBIAN_CODENAME} AS builder-observe
+
+WORKDIR /buildobserve
+
+# Copy workspace manifests first for dependency caching
+COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
+COPY crates/orchestra-cli/Cargo.toml           crates/orchestra-cli/Cargo.toml
+COPY crates/orchestra-daemon/Cargo.toml        crates/orchestra-daemon/Cargo.toml
+COPY crates/orchestra-core/Cargo.toml          crates/orchestra-core/Cargo.toml
+COPY crates/orchestra-api/Cargo.toml           crates/orchestra-api/Cargo.toml
+COPY crates/orchestra-runtime/Cargo.toml       crates/orchestra-runtime/Cargo.toml
+COPY crates/orchestra-kubernetes/Cargo.toml    crates/orchestra-kubernetes/Cargo.toml
+COPY crates/orchestra-network/Cargo.toml       crates/orchestra-network/Cargo.toml
+COPY crates/orchestra-ebpf/Cargo.toml          crates/orchestra-ebpf/Cargo.toml
+COPY crates/orchestra-storage/Cargo.toml       crates/orchestra-storage/Cargo.toml
+COPY crates/orchestra-config/Cargo.toml        crates/orchestra-config/Cargo.toml
+COPY crates/orchestra-observability/Cargo.toml crates/orchestra-observability/Cargo.toml
+COPY crates/orchestra-security/Cargo.toml      crates/orchestra-security/Cargo.toml
+COPY crates/orchestra-common/Cargo.toml        crates/orchestra-common/Cargo.toml
+COPY crates/orchestra-mesh/Cargo.toml          crates/orchestra-mesh/Cargo.toml
+COPY tests/Cargo.toml                          tests/Cargo.toml
+COPY benches/Cargo.toml                                     benches/Cargo.toml
+COPY ebpf/orchestra-ebpf-common/Cargo.toml                  ebpf/orchestra-ebpf-common/Cargo.toml
+COPY deployments/observability/orchestra-backend/Cargo.toml deployments/observability/orchestra-backend/Cargo.toml
+
+# Create stub targets so cargo can resolve the workspace and cache dependencies
+RUN find crates -name Cargo.toml -exec sh -c \
+        'dir=$(dirname "$1"); \
+         mkdir -p "$dir/src"; \
+         printf "fn main() {}\n" > "$dir/src/main.rs"; \
+         printf "" > "$dir/src/lib.rs"' _ {} \; \
+    && mkdir -p tests/src benches/src ebpf/orchestra-ebpf-common/src \
+             deployments/observability/orchestra-backend/src \
+             benches/benches \
+             tests/tests/integration tests/tests/networking tests/tests/ebpf tests/tests/e2e \
+    && printf "" > tests/src/lib.rs \
+    && printf "" > benches/src/lib.rs \
+    && printf "" > ebpf/orchestra-ebpf-common/src/lib.rs \
+    && printf "fn main() {}\n" > deployments/observability/orchestra-backend/src/main.rs \
+    && touch benches/benches/ebpf_maps.rs \
+          benches/benches/ipam.rs \
+          benches/benches/config_parsing.rs \
+          benches/benches/kubeadm_generation.rs \
+          tests/tests/integration/daemon_api.rs \
+          tests/tests/integration/docker_runtime.rs \
+          tests/tests/integration/kubernetes_bootstrap.rs \
+          tests/tests/integration/storage.rs \
+          tests/tests/networking/service_lb.rs \
+          tests/tests/networking/cni_compatibility.rs \
+          tests/tests/ebpf/map_operations.rs \
+          tests/tests/ebpf/program_loading.rs \
+          tests/tests/e2e/cluster_lifecycle.rs \
+    && cargo fetch --locked
+
+# Copy real sources for orchestra-observability, orchestra-ebpf, and transitive deps
+COPY crates/orchestra-common/src        ./crates/orchestra-common/src
+COPY crates/orchestra-core/src          ./crates/orchestra-core/src
+COPY crates/orchestra-ebpf/src          ./crates/orchestra-ebpf/src
+COPY ebpf/orchestra-ebpf-common/src     ./ebpf/orchestra-ebpf-common/src
+COPY crates/orchestra-observability/src ./crates/orchestra-observability/src
+
+RUN cargo build --locked --release -p orchestra-observability --bin orchestra-observe \
+    && strip /buildobserve/target/release/orchestra-observe
+
+# ---------------------------------------------------------------------------
+# Stage 2: Runtime image (--target observe-runtime)
+# ---------------------------------------------------------------------------
+FROM debian:${DEBIAN_CODENAME}-slim AS observe-runtime
+
+LABEL org.opencontainers.image.title="Orchestra Observability Engine" \
+      org.opencontainers.image.description="Native Orchestra observability engine integrating orchestra-observability and orchestra-ebpf telemetry" \
+      org.opencontainers.image.source="https://github.com/msaeedb40/orchestra" \
+      org.opencontainers.image.licenses="Apache-2.0"
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    ORCHESTRA_OBSERVE_LISTEN_ADDR="0.0.0.0:9102" \
+    ORCHESTRA_OBSERVE_BACKEND_ADDR="127.0.0.1:9103" \
+    ORCHESTRA_OBSERVE_TLS_ENABLED="true" \
+    ORCHESTRA_TLS_CERT="/etc/orchestra/tls/tls.crt" \
+    ORCHESTRA_TLS_KEY="/etc/orchestra/tls/tls.key" \
+    ORCHESTRA_OBSERVE_INTERVAL_SECS="10" \
+    ORCHESTRA_LOG_FORMAT="json"
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        curl \
+        openssl \
+        socat \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder-observe /buildobserve/target/release/orchestra-observe /usr/local/bin/orchestra-observe
+COPY deployments/docker/observe-entrypoint.sh /usr/local/bin/observe-entrypoint.sh
+RUN chmod +x /usr/local/bin/observe-entrypoint.sh
+
+EXPOSE 9102/tcp
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
+    CMD ["sh", "-c", "if [ \"${ORCHESTRA_OBSERVE_TLS_ENABLED:-true}\" = 'true' ]; then curl -sfk https://127.0.0.1:9102/healthz; else curl -sf http://127.0.0.1:9102/healthz; fi"]
+
+ENTRYPOINT ["/usr/local/bin/observe-entrypoint.sh"]

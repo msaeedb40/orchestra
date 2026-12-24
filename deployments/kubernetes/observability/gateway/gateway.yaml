@@ -1,0 +1,62 @@
+# Kubernetes Gateway API v1.7.0 Gateway resource for Orchestra Observability.
+# Terminates TLS using the orchestra-observability-tls Secret (managed by cert-manager or created manually).
+# Uses standard gateway.networking.k8s.io/v1 schema compatible with Gateway API v1.7.0.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: orchestra-observability-gateway
+  namespace: orchestra-observability
+  labels:
+    app.kubernetes.io/name: orchestra-observability
+    app.kubernetes.io/component: gateway
+  annotations:
+    # Set if using cert-manager gateway-shim instead of certificate.yaml:
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+    networking.orchestra.io/gateway-api-version: "v1.7.0"
+spec:
+  # Uses Envoy Gateway ("eg") uniformly across Cilium, Calico, and orchestra-ebpf-ui clusters.
+  gatewayClassName: eg
+  listeners:
+    # HTTP listener — redirects all plaintext traffic to HTTPS
+    - name: http
+      protocol: HTTP
+      port: 80
+      hostname: "observe.orchestra.local"
+      allowedRoutes:
+        namespaces:
+          from: Same
+
+    # HTTPS listener — TLS termination with certificateRefs for UI, REST, WebSocket, and gRPC-Web
+    - name: https-ui
+      protocol: HTTPS
+      port: 443
+      hostname: "observe.orchestra.local"
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - group: ""
+            kind: Secret
+            name: orchestra-observability-tls
+      allowedRoutes:
+        namespaces:
+          from: Same
+
+    # HTTPS/gRPC listener — TLS termination for native gRPC / gRPC-Web API hostname
+    - name: https-api
+      protocol: HTTPS
+      port: 443
+      hostname: "api.observe.orchestra.local"
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - group: ""
+            kind: Secret
+            name: orchestra-observability-tls
+      allowedRoutes:
+        namespaces:
+          from: Same
+        kinds:
+          - group: gateway.networking.k8s.io
+            kind: HTTPRoute
+          - group: gateway.networking.k8s.io
+            kind: GRPCRoute

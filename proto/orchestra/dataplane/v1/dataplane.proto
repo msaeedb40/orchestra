@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package orchestra.dataplane.v1;
+
+import "orchestra/common/v1/common.proto";
+
+service DataplaneService {
+  rpc GetDataplaneStatus(GetDataplaneStatusRequest) returns (GetDataplaneStatusResponse);
+  rpc GetDataplaneStats(GetDataplaneStatsRequest) returns (GetDataplaneStatsResponse);
+}
+
+message GetDataplaneStatusRequest {
+  string cluster_id = 1;
+}
+
+message DataplaneProviderInfo {
+  string primary_cni = 1;       // cilium | calico
+  string dataplane_mode = 2;    // ebpf | native-ebpf | iptables
+  bool kube_proxy_replacement = 3;
+  string version = 4;
+  string health = 5;            // healthy | degraded | unavailable
+  string discovered_by = 6;     // orchestra-network-engine
+}
+
+message GetDataplaneStatusResponse {
+  string cluster_id = 1;
+  DataplaneProviderInfo provider = 2;
+  orchestra.common.v1.Timestamp observed_at = 3;
+}
+
+message GetDataplaneStatsRequest {
+  string cluster_id = 1;
+  string node_id = 2;
+}
+
+message DataplaneStats {
+  uint64 packets_processed = 1;
+  uint64 packets_dropped = 2;
+  uint64 bytes_processed = 3;
+  uint64 active_connections = 4;
+  double avg_latency_us = 5;
+  double p95_latency_us = 6;
+  double p99_latency_us = 7;
+}
+
+message GetDataplaneStatsResponse {
+  string cluster_id = 1;
+  string node_id = 2;
+  DataplaneStats stats = 3;
+  orchestra.common.v1.Timestamp observed_at = 4;
+}

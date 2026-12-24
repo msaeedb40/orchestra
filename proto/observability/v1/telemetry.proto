@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+package observability.v1;
+
+import "orchestra/common/v1/common.proto";
+
+service TelemetryService {
+  rpc GetTelemetryHealth(GetTelemetryHealthRequest) returns (GetTelemetryHealthResponse);
+  rpc StreamTelemetry(StreamTelemetryRequest) returns (stream TelemetryBatch);
+}
+
+message GetTelemetryHealthRequest {
+  string cluster_id = 1;
+}
+
+message SubsystemStatus {
+  string name = 1;
+  bool available = 2;
+  string status = 3;
+  string message = 4;
+}
+
+message GetTelemetryHealthResponse {
+  string overall_status = 1;
+  repeated SubsystemStatus subsystems = 2;
+  orchestra.common.v1.Timestamp checked_at = 3;
+}
+
+message StreamTelemetryRequest {
+  string cluster_id = 1;
+  string node_id = 2;
+  uint32 batch_interval_ms = 3;
+}
+
+message TelemetryBatch {
+  uint64 sequence = 1;
+  string cluster_id = 2;
+  uint64 events_in_batch = 3;
+  uint64 dropped_events = 4;
+  double packets_per_sec = 5;
+  double throughput_bytes_per_sec = 6;
+  uint64 active_connections = 7;
+  uint32 active_ebpf_programs = 8;
+  orchestra.common.v1.Timestamp timestamp = 9;
+}

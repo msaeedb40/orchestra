@@ -1,0 +1,28 @@
+# cert-manager Certificate for Orchestra Observability Gateway API TLS termination.
+# Requires cert-manager installed in the cluster and an existing ClusterIssuer/Issuer.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: orchestra-observability-tls
+  namespace: orchestra-observability
+  labels:
+    app.kubernetes.io/name: orchestra-observability
+    app.kubernetes.io/component: gateway-tls
+spec:
+  secretName: orchestra-observability-tls
+  duration: 2160h # 90d
+  renewBefore: 360h # 15d
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  subject:
+    organizations:
+      - Orchestra
+  dnsNames:
+    - observe.orchestra.local
+    - api.observe.orchestra.local
+  issuerRef:
+    name: letsencrypt-prod # Replace with your Issuer / ClusterIssuer (e.g. orchestra-ca-issuer)
+    kind: ClusterIssuer
+    group: cert-manager.io

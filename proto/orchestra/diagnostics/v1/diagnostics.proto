@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package orchestra.diagnostics.v1;
+
+import "orchestra/common/v1/common.proto";
+
+service DiagnosticsService {
+  rpc GetDiagnosticsSummary(GetDiagnosticsSummaryRequest) returns (GetDiagnosticsSummaryResponse);
+  rpc ListDiagnosticIssues(ListDiagnosticIssuesRequest) returns (ListDiagnosticIssuesResponse);
+}
+
+message GetDiagnosticsSummaryRequest {
+  string cluster_id = 1;
+  string node_id = 2;
+}
+
+message ComponentHealth {
+  string component = 1;
+  string status = 2; // healthy | degraded | unavailable
+  string message = 3;
+  orchestra.common.v1.Timestamp checked_at = 4;
+}
+
+message GetDiagnosticsSummaryResponse {
+  string cluster_id = 1;
+  string overall_status = 2;
+  repeated ComponentHealth components = 3;
+}
+
+message ListDiagnosticIssuesRequest {
+  string cluster_id = 1;
+  string node_id = 2;
+  string severity = 3; // info | warning | critical
+  uint32 limit = 4;
+}
+
+message DiagnosticIssue {
+  string id = 1;
+  string cluster_id = 2;
+  string node_id = 3;
+  string source = 4;
+  string severity = 5;
+  string title = 6;
+  string detail = 7;
+  orchestra.common.v1.Timestamp detected_at = 8;
+}
+
+message ListDiagnosticIssuesResponse {
+  repeated DiagnosticIssue issues = 1;
+}

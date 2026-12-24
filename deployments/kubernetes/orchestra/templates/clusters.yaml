@@ -1,0 +1,57 @@
+{{- if .Values.clusters }}
+{{- range .Values.clusters }}
+{{- $net := .network | default dict }}
+{{- $cni := $net.cni | default "cilium" }}
+{{- if not (or (eq $cni "cilium") (eq $cni "calico")) }}
+{{- fail (printf "Invalid network.cni '%s' for cluster '%s'. Must be 'cilium' or 'calico'." $cni .name) }}
+{{- end }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "orchestra.fullname" . }}-clusters
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "orchestra.labels" . | nindent 4 }}
+    app.kubernetes.io/component: clusters-config
+data:
+  clusters.yaml: |
+    {{- range $idx, $cluster := .Values.clusters }}
+    {{- if gt $idx 0 }}
+    ---
+    {{- end }}
+    {{- $nodes := $cluster.nodes | default dict }}
+    {{- $cp := $nodes.control_plane | default dict }}
+    {{- $workers := $nodes.workers | default dict }}
+    {{- $net := $cluster.network | default dict }}
+    {{- $cni := $net.cni | default "cilium" }}
+    {{- $ebpf := $cluster.ebpf | default dict }}
+    {{- $obs := $cluster.observability | default dict }}
+    {{- $sec := $cluster.security | default dict }}
+    apiVersion: orchestra.io/v1alpha1
+    kind: Cluster
+    metadata:
+      name: {{ $cluster.name }}
+    spec:
+      kubernetes_version: {{ $cluster.kubernetes_version | default "v1.37.1" }}
+      nodes:
+        control_plane:
+          count: {{ $cp.count | default 1 }}
+          image: {{ $cp.image | default "orchestra-node:1.37.1" }}
+        workers:
+          count: {{ $workers.count | default 2 }}
+          image: {{ $workers.image | default "orchestra-node:1.37.1" }}
+      network:
+        cni: {{ $cni }}
+        service_proxy: {{ $net.service_proxy | default "none" }}
+        pod_cidr: {{ $net.pod_cidr | default "10.18.0.0/16" }}
+        service_cidr: {{ $net.service_cidr | default "10.96.0.0/12" }}
+      ebpf:
+        enabled: {{ ternary true false (ne $ebpf.enabled false) }}
+      observability:
+        enabled: {{ ternary true false (ne $obs.enabled false) }}
+        log_level: {{ $obs.log_level | default "info" }}
+      security:
+        enabled: {{ ternary true false (ne $sec.enabled false) }}
+    {{- end }}
+{{- end }}

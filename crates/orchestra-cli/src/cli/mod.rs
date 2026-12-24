@@ -315,6 +315,10 @@ pub enum EbpfCommands {
         /// Target bridge or network interface (defaults to orch-br0)
         #[arg(long, short)]
         interface: Option<String>,
+
+        /// Print and activate the Orchestra eBPF Observability UI integration
+        #[arg(long, short = 'u', alias = "with-ui")]
+        ui: bool,
     },
 
     /// Show eBPF subsystem status
@@ -594,6 +598,8 @@ mod tests {
             .is_ok()
         );
         assert!(Cli::try_parse_from(["orchestra", "ebpf", "enable"]).is_ok());
+        assert!(Cli::try_parse_from(["orchestra", "ebpf", "enable", "--ui"]).is_ok());
+        assert!(Cli::try_parse_from(["orchestra", "ebpf", "enable", "-u"]).is_ok());
         assert!(Cli::try_parse_from(["orchestra", "ebpf", "programs"]).is_ok());
         assert!(Cli::try_parse_from(["orchestra", "kubernetes", "version"]).is_ok());
         assert!(

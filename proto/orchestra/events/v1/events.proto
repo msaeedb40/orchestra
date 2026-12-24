@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package orchestra.events.v1;
+
+import "orchestra/common/v1/common.proto";
+
+service EventService {
+  rpc ListEvents(ListEventsRequest) returns (ListEventsResponse);
+  rpc StreamEvents(StreamEventsRequest) returns (stream PlatformEvent);
+}
+
+message PlatformEvent {
+  string id = 1;
+  string cluster_id = 2;
+  string node_id = 3;
+  string namespace = 4;
+  string source = 5;       // ebpf | network | cluster | node | security | diagnostics
+  string severity = 6;     // info | warning | critical
+  string event_type = 7;
+  string summary = 8;
+  map<string, string> labels = 9;
+  orchestra.common.v1.Timestamp timestamp = 10;
+}
+
+message ListEventsRequest {
+  string cluster_id = 1;
+  string node_id = 2;
+  string source = 3;
+  string severity = 4;
+  uint32 limit = 5;
+}
+
+message ListEventsResponse {
+  repeated PlatformEvent events = 1;
+}
+
+message StreamEventsRequest {
+  string cluster_id = 1;
+  string node_id = 2;
+  repeated string sources = 3;
+  string min_severity = 4;
+}

@@ -1,0 +1,47 @@
+groups:
+  - name: orchestra.observability
+    rules:
+      - alert: OrchestraObserveDown
+        expr: up{job="orchestra-observe"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Orchestra observability engine is down"
+          description: "Prometheus cannot scrape orchestra-observe (:9102) for more than 1 minute."
+
+      - alert: OrchestraEbpfBpffsNotReady
+        expr: orchestra_ebpf_bpffs_ready == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Orchestra bpffs root not ready"
+          description: "/sys/fs/bpf/orchestra/mesh is not present on the host."
+
+      - alert: OrchestraMeshReconcileErrors
+        expr: increase(orchestra_mesh_reconcile_errors_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Orchestra Mesh reconciliation errors detected"
+          description: "One or more Mesh CRD reconciliation errors occurred in the last 5 minutes."
+
+      - alert: OrchestraHostHighMemory
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 95
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host memory usage above 95%"
+          description: "Node Exporter reports memory usage above 85% for 5 minutes."
+
+      - alert: OrchestraHostHighCPU
+        expr: 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 95
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host CPU usage above 95%"
+          description: "Node Exporter reports CPU usage above 85% for 5 minutes."

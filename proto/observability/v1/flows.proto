@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+package observability.v1;
+
+import "orchestra/common/v1/common.proto";
+
+service FlowService {
+  rpc ListFlows(ListFlowsRequest) returns (ListFlowsResponse);
+  rpc StreamFlows(StreamFlowsRequest) returns (stream NetworkFlow);
+}
+
+message NetworkFlow {
+  string id = 1;
+  string cluster_id = 2;
+  string node_id = 3;
+  string src_ip = 4;
+  uint32 src_port = 5;
+  string dst_ip = 6;
+  uint32 dst_port = 7;
+  string protocol = 8;     // TCP | UDP | ICMP | SCTP
+  string verdict = 9;      // ALLOW | DROP | AUDIT | REDIRECT
+  string src_workload = 10;
+  string dst_workload = 11;
+  string namespace = 12;
+  uint64 bytes = 13;
+  uint64 packets = 14;
+  string direction = 15;   // INGRESS | EGRESS | INTERNAL
+  orchestra.common.v1.Timestamp timestamp = 16;
+}
+
+message ListFlowsRequest {
+  string cluster_id = 1;
+  string node_id = 2;
+  string namespace = 3;
+  string verdict = 4;
+  uint32 limit = 5;
+}
+
+message ListFlowsResponse {
+  repeated NetworkFlow flows = 1;
+}
+
+message StreamFlowsRequest {
+  string cluster_id = 1;
+  string node_id = 2;
+  string namespace = 3;
+  string verdict = 4;
+}

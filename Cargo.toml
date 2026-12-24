@@ -16,7 +16,9 @@ members = [
     "crates/orchestra-security",
     "crates/orchestra-common",
     "tests",
-    "benches", "crates/orchestra-mesh",
+    "benches",
+    "crates/orchestra-mesh",
+    "deployments/observability/orchestra-backend",
 ]
 
 [workspace.package]

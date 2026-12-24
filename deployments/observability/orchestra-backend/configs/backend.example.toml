@@ -1,0 +1,27 @@
+# Example configuration for orchestra-backend
+[server]
+http_addr = "0.0.0.0:8081"
+grpc_addr = "0.0.0.0:50052"
+request_timeout_secs = 30
+enable_reflection = false
+
+[core_adapter]
+grpc_addr = "http://127.0.0.1:50051"
+reconnect_base_ms = 500
+reconnect_max_ms = 30000
+tls_enabled = false
+
+[prometheus]
+url = "https://prometheus:9090"
+timeout_secs = 10
+insecure_skip_verify = true
+
+[grafana]
+url = "http://grafana:3000"
+timeout_secs = 10
+
+[security]
+allowed_origins = ["http://localhost:4200", "https://localhost:4200"]
+xsrf_cookie_name = "XSRF-TOKEN"
+xsrf_header_name = "X-XSRF-TOKEN"
+max_events_buffer = 1024

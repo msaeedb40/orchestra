@@ -1,0 +1,14 @@
+node_modules
+dist
+.angular
+.git
+.vscode
+*.log
+.env
+.env.*
+!.env.example
+coverage
+playwright-report
+test-results
+Dockerfile.ui
+README.md

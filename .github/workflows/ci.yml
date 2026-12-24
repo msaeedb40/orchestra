@@ -41,6 +41,42 @@ jobs:
       - name: Cargo Check (eBPF Kernel Workspace)
         run: cargo check --manifest-path ebpf/Cargo.toml --all-targets
 
+  check-observability-ui:
+    name: Observability UI Build Check
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: deployments/observability/orchestra-ebpf-ui
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: deployments/observability/orchestra-ebpf-ui/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Angular SSR UI
+        run: npm run build
+
+  shell-check:
+    name: Script Syntax Check
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate observability & image scripts
+        run: |
+          bash -n scripts/build_observe.sh
+          bash -n scripts/load-images.sh
+          bash -n deployments/docker/observe-entrypoint.sh
+
   helm-lint:
     name: Helm Chart Lint & Template
     runs-on: ubuntu-24.04
@@ -65,3 +101,21 @@ jobs:
           helm template orchestra deployments/kubernetes/orchestra \
             -f deployments/kubernetes/mesh-values.yaml > /dev/null
 
+      - name: Verify Gateway API v1.7.0 & Cluster CNI Validation
+        run: |
+          helm template orchestra deployments/kubernetes/orchestra \
+            -f deployments/kubernetes/orchestra/ci/test-values.yaml \
+            -s templates/observability-gateway.yaml | grep -q "gatewayClassName: eg"
+          helm template orchestra deployments/kubernetes/orchestra \
+            -f deployments/kubernetes/orchestra/ci/test-values.yaml \
+            -s templates/clusters.yaml | grep -q "cni: calico"
+          helm template orchestra deployments/kubernetes/orchestra \
+            -f deployments/kubernetes/orchestra/ci/test-values.yaml \
+            -s templates/clusters.yaml | grep -q "cni: cilium"
+          if helm template orchestra deployments/kubernetes/orchestra \
+            -s templates/clusters.yaml \
+            --set clusters[0].name=invalid \
+            --set clusters[0].network.cni=flannel >/dev/null 2>&1; then
+            echo "Expected invalid CNI to fail Helm validation" >&2
+            exit 1
+          fi

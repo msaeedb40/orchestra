@@ -96,3 +96,103 @@ metrics:
   serviceMonitor:
     enabled: false
 
+# Canonical orchestra.io/v1alpha1 Cluster definitions (tests both calico and cilium)
+clusters:
+  - name: "mycluster1"
+    kubernetes_version: "v1.37.1"
+    nodes:
+      control_plane:
+        count: 1
+        image: "orchestra-node:1.37.1"
+      workers:
+        count: 1
+        image: "orchestra-node:1.37.1"
+    network:
+      cni: "calico"
+      service_proxy: "none"
+      pod_cidr: "10.10.0.0/16"
+      service_cidr: "10.96.0.0/12"
+    ebpf:
+      enabled: true
+    observability:
+      enabled: true
+      log_level: "debug"
+    security:
+      enabled: true
+
+  - name: "mycluster2"
+    kubernetes_version: "v1.37.1"
+    nodes:
+      control_plane:
+        count: 1
+        image: "orchestra-node:1.37.1"
+      workers:
+        count: 1
+        image: "orchestra-node:1.37.1"
+    network:
+      cni: "cilium"
+      service_proxy: "none"
+      pod_cidr: "10.20.0.0/16"
+      service_cidr: "10.112.0.0/12"
+    ebpf:
+      enabled: true
+    observability:
+      enabled: true
+      log_level: "debug"
+    security:
+      enabled: true
+
+# Observability backend, UI, and Gateway API v1.7.0 (lighter CI resources)
+observability:
+  enabled: true
+  engine:
+    enabled: true
+    replicaCount: 1
+    image:
+      repository: orchestra-observe
+      tag: "1.2.1"
+      pullPolicy: IfNotPresent
+    tlsEnabled: true
+    resources:
+      limits:
+        cpu: 250m
+        memory: 128Mi
+      requests:
+        cpu: 50m
+        memory: 64Mi
+  backend:
+    enabled: true
+    replicaCount: 1
+    image:
+      repository: orchestra-backend
+      tag: "1.2.1"
+      pullPolicy: IfNotPresent
+    resources:
+      limits:
+        cpu: 250m
+        memory: 128Mi
+      requests:
+        cpu: 50m
+        memory: 64Mi
+  ui:
+    enabled: true
+    replicaCount: 1
+    image:
+      repository: orchestra-ebpf-ui
+      tag: "1.2.1"
+      pullPolicy: IfNotPresent
+    resources:
+      limits:
+        cpu: 250m
+        memory: 256Mi
+      requests:
+        cpu: 50m
+        memory: 64Mi
+  gateway:
+    enabled: true
+    # Envoy Gateway works uniformly for Cilium, Calico, and orchestra-ebpf-ui
+    gatewayClassName: eg
+    hostname: "observe.orchestra.local"
+    apiHostname: "api.observe.orchestra.local"
+    tlsSecretName: "orchestra-observability-tls"
+
