@@ -29,6 +29,7 @@ COPY crates/orchestra-mesh/Cargo.toml          crates/orchestra-mesh/Cargo.toml
 COPY tests/Cargo.toml                          tests/Cargo.toml
 COPY benches/Cargo.toml                        benches/Cargo.toml
 COPY ebpf/orchestra-ebpf-common/Cargo.toml     ebpf/orchestra-ebpf-common/Cargo.toml
+COPY deployments/observability/orchestra-backend/Cargo.toml deployments/observability/orchestra-backend/Cargo.toml
 
 # Create stub targets so cargo can resolve the workspace and cache dependencies
 RUN find crates -name Cargo.toml -exec sh -c \
@@ -37,11 +38,13 @@ RUN find crates -name Cargo.toml -exec sh -c \
          printf "fn main() {}\n" > "$dir/src/main.rs"; \
          printf "" > "$dir/src/lib.rs"' _ {} \; \
     && mkdir -p tests/src benches/src ebpf/orchestra-ebpf-common/src \
+             deployments/observability/orchestra-backend/src \
              benches/benches \
              tests/tests/integration tests/tests/networking tests/tests/ebpf tests/tests/e2e \
     && printf "" > tests/src/lib.rs \
     && printf "" > benches/src/lib.rs \
     && printf "" > ebpf/orchestra-ebpf-common/src/lib.rs \
+    && printf "fn main() {}\n" > deployments/observability/orchestra-backend/src/main.rs \
     && touch benches/benches/ebpf_maps.rs \
           benches/benches/ipam.rs \
           benches/benches/config_parsing.rs \

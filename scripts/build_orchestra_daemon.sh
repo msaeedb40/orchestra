@@ -40,7 +40,7 @@ echo "  - target/release/orchestra-daemon"
 
 if [[ $BUILD_IMAGE -eq 1 ]]; then
     echo "=== Building Container Image orchestra-daemon:${IMAGE_TAG} ==="
-    docker build --target deps -t "orchestra-daemon:${IMAGE_TAG}" -f "${ROOT_DIR}/deployments/docker/Dockerfile.daemon" "${ROOT_DIR}"
+    docker build --target runtime -t "orchestra-daemon:${IMAGE_TAG}" -f "${ROOT_DIR}/deployments/docker/Dockerfile.daemon" "${ROOT_DIR}"
 fi
 
 
