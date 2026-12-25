@@ -63,7 +63,7 @@ docker:
 ```yaml
 persistence:
   enabled: true        # Disable for ephemeral/CI use
-  storageClass: ""     # Uses cluster default if empty
+  storageClass: ""     # Uses cluster default if empty (or bind a static PV with nodeAffinity)
   size: 10Gi
 ```
 
@@ -128,10 +128,11 @@ kubectl delete pvc -n orchestra -l app.kubernetes.io/name=orchestra
 Helm deploys the Orchestra Mesh infrastructure (`Mesh` CRD `crds/mesh.yaml`, RBAC, `ConfigMap`, and the least-privilege `orchestra-mesh-agent` `DaemonSet` built from `deployments/docker/Dockerfile.mesh`), while the `Mesh` CRD manifest describes the cluster topology and service exports/imports. The agent reconciles `Mesh` CRs live from the Kubernetes API and patches `meshes/status`.
 
 ```bash
-# 1. Build the mesh agent image (Dockerfile.mesh --target mesh-runtime)
+# 1. Build daemon and mesh images (Dockerfile.daemon / Dockerfile.mesh)
+./scripts/build_orchestra_daemon.sh --image
 ./scripts/build_mesh.sh --image
 # or:
-./setup.sh --mesh-image
+./setup.sh --daemon-image --mesh-image
 
 # 2. Load orchestra-daemon:1.1 and orchestra-mesh:1.1 into node containers
 ./scripts/load-images.sh --cluster mycluster0
@@ -239,4 +240,5 @@ helm upgrade --install orchestra ./deployments/kubernetes/orchestra \
 | `community_mesh.vrfTable` | `300` | Dedicated VRF/routing table for federation |
 | `persistence.enabled` | `true` (`false` in `mesh-values.yaml`) | Enable SQLite PVC |
 | `metrics.enabled` | `true` | Expose metrics port (`9090`) |
+| `observability.enabled` | `true` | Enable observability subsystem config |
 | `metrics.serviceMonitor.enabled` | `true` (`false` in `mesh-values.yaml`) | Create Prometheus Operator `ServiceMonitor` |

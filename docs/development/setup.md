@@ -122,11 +122,13 @@ The root [`setup.sh`](../../setup.sh) replaces all manual steps for the common d
 ./setup.sh --build            # Build workspace + node images
 ./setup.sh --install          # Install binaries to ~/.local/bin
 ./setup.sh --daemon           # Configure + start systemd user service
-./setup.sh --smoke-test       # Create and delete a test cluster
+./setup.sh --smoke-test       # Health, create, stop/start, mesh lifecycle, delete
 ./setup.sh --no-ebpf          # Skip eBPF build (faster CI loops)
+./setup.sh --daemon-image     # Build orchestra-daemon:1.1 from Dockerfile.daemon
 ./setup.sh --mesh-image       # Build orchestra-mesh:1.1 from Dockerfile.mesh
+./setup.sh --load-images      # Load daemon & mesh images into nodes (optional: --cluster <NAME>)
 ./setup.sh --uninstall        # Uninstall service and binaries (scripts/uninstall_orchestra.sh)
-# Build a specific node image version
+./setup.sh --node-version 1.37.1  # Build a specific node image version
 ```
 
 After `./setup.sh`, the `orchestra` and `orchestrad` binaries are on your `PATH` and `orchestrad` is running as a systemd user service.
@@ -160,7 +162,7 @@ cd ebpf && cargo check --all-targets
 
 ### Build eBPF Programs
 
-```bash./setup.sh --node-version 1.37.1 
+```bash
 ./scripts/build-ebpf.sh
 ```
 
@@ -445,13 +447,18 @@ sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-22 100
 ```
 
 # Load into all running orchestra-node containers across all clusters
-orchestra/scripts/load-images.sh
+# (stages tar under /orchestra/images/ to avoid systemd /tmp tmpfs)
+./scripts/load-images.sh
+
+# Build daemon & mesh images first if missing locally
+./scripts/build_orchestra_daemon.sh --image
+./scripts/build_mesh.sh --image
 
 # Load only into a specific cluster
-orchestra/scripts/load-images.sh --cluster mycluster0
+./scripts/load-images.sh --cluster mycluster0
 
 # Custom image tags
-orchestra/scripts/load-images.sh \
+./scripts/load-images.sh \
   --cluster mycluster6 \
   --daemon orchestra-daemon:1.1 \
   --mesh orchestra-mesh:1.1

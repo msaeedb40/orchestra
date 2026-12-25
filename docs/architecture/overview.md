@@ -40,18 +40,18 @@ The workspace strictly enforces a unidirectional dependency hierarchy:
 3. **`orchestra-config`**: Strongly-typed configuration schema (`OrchestraConfig`), multi-layer loader with environment and flag overlays, validation rules (CIDR overlap, proxy mode compatibility).
 4. **`orchestra-storage`**: SQLite transactional persistence with foreign key cascades, append-only operation journals, checkpointing, and advisory locks.
 5. **`orchestra-runtime`**: Async container runtime engine powered by Bollard/Docker, managing container lifecycles, healthchecks, exec streams, and volume bindings.
-6. **`orchestra-kubernetes`**: Multi-version Kubernetes bootstrap engine (`v1.35` - `v1.37`), kubeadm `InitConfiguration` and `JoinConfiguration` generator, `admin.conf` kubeconfig rewriter, and CNI manifest generator.
+6. **`orchestra-kubernetes`**: Multi-version Kubernetes bootstrap engine (`v1.35` - `v1.37`), kubeadm `InitConfiguration` and `JoinConfiguration` generator, `admin.conf` kubeconfig rewriter, CNI manifest generator, `KubeClient` (`client/`) `kubectl` exec wrapper, and API/node readiness pollers (`wait/`).
 7. **`orchestra-network`**: Linux bridge and veth pair manager, netlink socket integration, dynamic IPAM CIDR allocation (auto-selects first free `/16` in `172.16–172.31`), and `CniCoordinator`, which manages `Cilium` / `Calico` compatibility rules (e.g. blocking `proxy=orchestra` when Cilium is selected with `kubeProxyReplacement=true`).
 8. **`orchestra-ebpf` & `ebpf/*`**: In-kernel XDP and TC clsact service proxy, connection tracking table, weighted round-robin endpoint selection, and userspace mirror maps (`BpfMapManager`, `ServiceDataplane`).
 9. **`orchestra-observability`**: Prometheus text metrics exporter, ring-buffered domain event stream, JSON diagnostic reporter, and OpenTelemetry-compatible tracing.
 10. **`orchestra-security`**: Linux cgroups v2 checker, namespace isolation auditor, capability whitelist/blacklist policy, OCI seccomp filter profiles, RBAC token manager, and security audit logger.
-11. **`orchestra-api`**: High-performance gRPC contracts defined with Protocol Buffers and Tonic (`ClusterService`, `NodeService`, `NetworkService`, `EbpfService`, `MeshService`, `SystemService`).
+11. **`orchestra-api`**: High-performance gRPC contracts defined with Protocol Buffers and Tonic (`ClusterService`, `NodeService`, `NetworkService`, `EbpfService`, `MeshService`, `SystemService`), with service re-exports in `grpc/` and `server::serve_with_shutdown`.
 12. **`orchestra-mesh`**: Independent, CNI-agnostic, eBPF-coordinated multi-cluster networking system connecting heterogeneous Cilium and Calico clusters via WireGuard tunnels, native BGP, isolated Linux table/rule `200`, global service discovery (`<service>.<namespace>.mesh.local`), identity/trust, and default-deny cross-cluster policies. Includes:
     - Live `Mesh` CRD (`mesh.orchestra.io/v1alpha1`) reconciliation and `meshes/status` patching (`crd/`).
     - `NetworkBackend` abstraction, zero-downtime WireGuard key rotation, and `rp_filter` / MTU preflight checks (`provider_adapters/linux/`, `tunnel/wireguard.rs`).
     - Pre-attach XDP/TC hook probe (`data_plane/hook_probe.rs`), Prometheus `:9090/metrics` endpoint, and structured audit logging (`observability/`).
     - Optional `community_mesh/` provider-mesh federation module (disabled by default; core Orchestra Mesh never depends on it).
-13. **`orchestra-daemon` (`orchestrad`)**: Background reconciliation daemon maintaining cluster topologies, handling asynchronous workflows, and serving gRPC requests.
+13. **`orchestra-daemon` (`orchestrad`)**: Background reconciliation daemon maintaining cluster topologies, handling parallel cluster start/stop with kubelet reload (`lifecycle/`), graceful `SIGINT`/`SIGTERM` shutdown and `SIGHUP` handling (`signals/`), and serving gRPC requests.
 14. **`orchestra-cli` (`orchestra`)**: Ergonomic Clap-driven command-line interface supporting tabular, JSON, and YAML outputs.
 
 ## Reconciliation Loop

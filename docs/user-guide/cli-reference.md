@@ -23,8 +23,8 @@ Manages the full Kubernetes cluster lifecycle.
 | `orchestra cluster create <NAME> [OPTIONS]` | Provision a new cluster |
 | `orchestra cluster delete <NAME> [--yes]` | Delete all node containers and network resources |
 | `orchestra clusters delete --all [--yes]` | Delete all managed clusters, node containers, and networks |
-| `orchestra cluster start <NAME>` | Resume stopped node containers |
-| `orchestra cluster stop <NAME>` | Pause running node containers |
+| `orchestra cluster start <NAME>` | Start all node containers in parallel, reload systemd, and restart `kubelet` |
+| `orchestra cluster stop <NAME>` | Stop all node containers in parallel |
 | `orchestra cluster inspect <NAME>` | Full topology, network, eBPF, and health dump |
 
 ### `cluster create` options
