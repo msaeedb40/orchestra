@@ -10,7 +10,11 @@ use std::net::SocketAddr;
 use tonic::transport::{Error, Server};
 
 /// Serves all Orchestra gRPC services on `addr` until `shutdown` completes.
-pub async fn serve_with_shutdown<S, F>(addr: SocketAddr, service: S, shutdown: F) -> Result<(), Error>
+pub async fn serve_with_shutdown<S, F>(
+    addr: SocketAddr,
+    service: S,
+    shutdown: F,
+) -> Result<(), Error>
 where
     S: SystemService
         + ClusterService

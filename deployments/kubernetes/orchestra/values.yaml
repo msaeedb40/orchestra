@@ -180,6 +180,13 @@ clusters:
 
 
  
+# Security and observability subsystems
+security:
+  enabled: true
+
+observability:
+  enabled: true
+
 # Persistent storage for the SQLite database
 persistence:
   enabled: true

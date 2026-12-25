@@ -409,13 +409,8 @@ impl ClusterService for GrpcServer {
             .await
             .map_err(|e| Status::internal(e.to_string()))?;
 
-        crate::lifecycle::stop_cluster_nodes(
-            &self.state.db,
-            self.state.runtime.clone(),
-            nodes,
-            30,
-        )
-        .await?;
+        crate::lifecycle::stop_cluster_nodes(&self.state.db, self.state.runtime.clone(), nodes, 30)
+            .await?;
 
         cluster.status.state = ClusterState::Stopped;
         save_cluster(&self.state.db, &cluster)

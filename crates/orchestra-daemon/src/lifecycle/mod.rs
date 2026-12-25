@@ -23,7 +23,10 @@ pub async fn start_cluster_nodes<R: RuntimeProvider + Clone + 'static>(
                 rt.start_node(cid).await.map_err(|e| {
                     Status::internal(format!("Failed to start node {}: {e}", node.name))
                 })?;
-                match rt.exec_in_node(cid, &["sh", "-c", KUBELET_RELOAD_CMD]).await {
+                match rt
+                    .exec_in_node(cid, &["sh", "-c", KUBELET_RELOAD_CMD])
+                    .await
+                {
                     Ok((0, _)) => {}
                     Ok((code, out)) => {
                         tracing::warn!(
