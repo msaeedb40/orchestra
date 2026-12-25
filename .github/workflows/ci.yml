@@ -41,29 +41,6 @@ jobs:
       - name: Cargo Check (eBPF Kernel Workspace)
         run: cargo check --manifest-path ebpf/Cargo.toml --all-targets
 
-  check-observability-ui:
-    name: Observability UI Build Check
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: deployments/observability/orchestra-ebpf-ui
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: deployments/observability/orchestra-ebpf-ui/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build Angular SSR UI
-        run: npm run build
-
   shell-check:
     name: Script Syntax Check
     runs-on: ubuntu-24.04

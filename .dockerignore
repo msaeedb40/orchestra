@@ -20,9 +20,6 @@ deployments/*
 !deployments/docker/
 deployments/docker/*
 !deployments/docker/observe-entrypoint.sh
-!deployments/observability/
-deployments/observability/*
-!deployments/observability/orchestra-backend/
 images/
 
 # CI

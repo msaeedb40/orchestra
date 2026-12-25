@@ -35,7 +35,6 @@ COPY crates/orchestra-mesh/Cargo.toml       crates/orchestra-mesh/Cargo.toml
 COPY tests/Cargo.toml                       tests/Cargo.toml
 COPY benches/Cargo.toml                     benches/Cargo.toml
 COPY ebpf/orchestra-ebpf-common/Cargo.toml  ebpf/orchestra-ebpf-common/Cargo.toml
-COPY deployments/observability/orchestra-backend/Cargo.toml deployments/observability/orchestra-backend/Cargo.toml
 COPY proto/                                 proto/
 
 # Create dummy lib/main stubs so `cargo fetch` can resolve the full graph
@@ -45,13 +44,11 @@ RUN find crates -name Cargo.toml -exec sh -c \
      echo "fn main() {}" > "$dir/src/main.rs" 2>/dev/null; \
      echo "" > "$dir/src/lib.rs" 2>/dev/null' _ {} \; && \
     mkdir -p tests/src benches/src ebpf/orchestra-ebpf-common/src \
-             deployments/observability/orchestra-backend/src \
              benches/benches \
              tests/tests/integration tests/tests/networking tests/tests/ebpf tests/tests/e2e && \
     echo "" > tests/src/lib.rs && \
     echo "" > benches/src/lib.rs && \
     echo "" > ebpf/orchestra-ebpf-common/src/lib.rs && \
-    echo "fn main() {}" > deployments/observability/orchestra-backend/src/main.rs && \
     touch benches/benches/ebpf_maps.rs \
           benches/benches/ipam.rs \
           benches/benches/config_parsing.rs \
