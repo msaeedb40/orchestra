@@ -358,24 +358,40 @@ if [[ $DO_SMOKE -eq 1 ]]; then
     BIN_DIR="${ORCHESTRA_INSTALL_DIR:-$HOME/.local/bin}"
     export PATH="${BIN_DIR}:${PATH}"
 
+    info "Checking daemon health..."
+    orchestra system health || true
+
     TEST_CLUSTER="setup-smoke-test"
     info "Creating test cluster '${TEST_CLUSTER}' (cni=${CNI_PROVIDER})..."
     orchestra cluster create "${TEST_CLUSTER}" --control-plane 1 --workers 1 --cni "${CNI_PROVIDER}" --wait || true
+
+    info "Inspecting cluster and nodes..."
+    orchestra cluster list || true
+    orchestra node list "${TEST_CLUSTER}" || true
+
+    if command -v docker &>/dev/null \
+        && docker image inspect orchestra-daemon:1.1 &>/dev/null \
+        && docker image inspect orchestra-mesh:1.1 &>/dev/null; then
+        info "Loading local daemon and mesh images into '${TEST_CLUSTER}'..."
+        "${ROOT_DIR}/scripts/load-images.sh" --cluster "${TEST_CLUSTER}" || true
+    fi
 
     if command -v helm &>/dev/null && command -v kubectl &>/dev/null; then
         info "Installing CNI '${CNI_PROVIDER}' onto '${TEST_CLUSTER}'..."
         "${ROOT_DIR}/scripts/install-cni.sh" --cni "${CNI_PROVIDER}" --pod-cidr "10.244.0.0/16" || true
     fi
 
-    info "Listing clusters..."
-    orchestra cluster list || true
+    info "Testing cluster stop/start lifecycle..."
+    orchestra cluster stop "${TEST_CLUSTER}" || true
+    orchestra cluster start "${TEST_CLUSTER}" || true
 
     info "Exercising Orchestra Mesh lifecycle..."
     orchestra mesh enable || true
     orchestra mesh init || true
     orchestra mesh join "${TEST_CLUSTER}" || true
     orchestra mesh status || true
-    orchestra mesh deJoin "${TEST_CLUSTER}" || true
+    orchestra mesh leave "${TEST_CLUSTER}" || true
+    orchestra mesh disable || true
 
     info "Cleaning up test cluster '${TEST_CLUSTER}'..."
     orchestra cluster delete "${TEST_CLUSTER}" --yes || true
