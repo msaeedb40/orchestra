@@ -11,16 +11,14 @@ set -euo pipefail
 #   -c, --cluster <name>   Load only into nodes whose container name starts with "<name>-"
 #   -d, --daemon <image>   Daemon image (default: ${ORCHESTRA_DAEMON_IMAGE:-orchestra-daemon:1.1})
 #   -m, --mesh <image>     Mesh agent image (default: ${ORCHESTRA_MESH_IMAGE:-orchestra-mesh:1.1})
-#   -o, --observe <image>  Observability image (default: ${ORCHESTRA_OBSERVE_IMAGE:-orchestra-observe:1.2.1})
 #   -h, --help             Show this help message
 
 CLUSTER_FILTER=""
 DAEMON_IMAGE="${ORCHESTRA_DAEMON_IMAGE:-orchestra-daemon:1.1}"
 MESH_IMAGE="${ORCHESTRA_MESH_IMAGE:-orchestra-mesh:1.1}"
-OBSERVE_IMAGE="${ORCHESTRA_OBSERVE_IMAGE:-orchestra-observe:1.2.1}"
 
 usage() {
-  sed -n '4,15p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '4,14p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 while [[ $# -gt 0 ]]; do
@@ -40,11 +38,6 @@ while [[ $# -gt 0 ]]; do
       [[ -n "$MESH_IMAGE" ]] || { echo "Error: --mesh requires a value" >&2; exit 1; }
       shift 2
       ;;
-    -o|--observe)
-      OBSERVE_IMAGE="${2:-}"
-      [[ -n "$OBSERVE_IMAGE" ]] || { echo "Error: --observe requires a value" >&2; exit 1; }
-      shift 2
-      ;;
     -h|--help)
       usage
       exit 0
@@ -61,15 +54,13 @@ command -v docker >/dev/null 2>&1 || { echo "Error: docker not found in PATH" >&
 
 # Required core images.
 IMAGES_TO_LOAD=()
-for img in "$DAEMON_IMAGE" "$MESH_IMAGE" "$OBSERVE_IMAGE"; do
+for img in "$DAEMON_IMAGE" "$MESH_IMAGE"; do
   if ! docker image inspect "$img" >/dev/null 2>&1; then
     echo "Error: local Docker image '$img' not found" >&2
     if [[ "$img" == "$DAEMON_IMAGE" ]]; then
       echo "Hint: build it first with ./scripts/build_orchestra_daemon.sh --image" >&2
     elif [[ "$img" == "$MESH_IMAGE" ]]; then
       echo "Hint: build it first with ./scripts/build_mesh.sh --image" >&2
-    elif [[ "$img" == "$OBSERVE_IMAGE" ]]; then
-      echo "Hint: build it first with ./scripts/build_observe.sh --image" >&2
     fi
     exit 1
   fi

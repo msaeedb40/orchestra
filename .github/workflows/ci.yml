@@ -48,11 +48,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Validate observability & image scripts
+      - name: Validate image & setup scripts
         run: |
-          bash -n scripts/build_observe.sh
+          bash -n scripts/build_orchestra_daemon.sh
+          bash -n scripts/build_mesh.sh
           bash -n scripts/load-images.sh
-          bash -n deployments/docker/observe-entrypoint.sh
+          bash -n setup.sh
 
   helm-lint:
     name: Helm Chart Lint & Template
@@ -78,11 +79,8 @@ jobs:
           helm template orchestra deployments/kubernetes/orchestra \
             -f deployments/kubernetes/mesh-values.yaml > /dev/null
 
-      - name: Verify Gateway API v1.7.0 & Cluster CNI Validation
+      - name: Verify Cluster CNI Validation
         run: |
-          helm template orchestra deployments/kubernetes/orchestra \
-            -f deployments/kubernetes/orchestra/ci/test-values.yaml \
-            -s templates/observability-gateway.yaml | grep -q "gatewayClassName: eg"
           helm template orchestra deployments/kubernetes/orchestra \
             -f deployments/kubernetes/orchestra/ci/test-values.yaml \
             -s templates/clusters.yaml | grep -q "cni: calico"

@@ -27,7 +27,7 @@ x-common: &common
   image: orchestra-daemon:1.1
   build:
     context: ../..
-    dockerfile: deployments/docker/Dockerfile
+    dockerfile: deployments/docker/Dockerfile.daemon
   container_name: orchestrad
   restart: unless-stopped
   network_mode: host
@@ -118,9 +118,9 @@ services:
       - /lib/modules:/lib/modules:ro
     environment:
       RUST_LOG: "info,orchestra_mesh=debug"
-      ORCHESTRA_CLUSTER_NAME: "${ORCHESTRA_CLUSTER_NAME:}"
-      ORCHESTRA_CNI: "${ORCHESTRA_CNI:}"
-      ORCHESTRA_MESH_IFACE: "${ORCHESTRA_MESH_IFACE:}"
+      ORCHESTRA_CLUSTER_NAME: "${ORCHESTRA_CLUSTER_NAME:-}"
+      ORCHESTRA_CNI: "${ORCHESTRA_CNI:-}"
+      ORCHESTRA_MESH_IFACE: "${ORCHESTRA_MESH_IFACE:-}"
 
 volumes:
   orchestra-data:

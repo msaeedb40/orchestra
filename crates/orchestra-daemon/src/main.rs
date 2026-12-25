@@ -8,6 +8,7 @@ use orchestra_api::network::network_service_server::NetworkServiceServer;
 use orchestra_api::node::node_service_server::NodeServiceServer;
 use orchestra_api::system::system_service_server::SystemServiceServer;
 use orchestra_daemon::reconciliation::run_reconciler;
+use orchestra_daemon::signals::shutdown_signal;
 use orchestra_daemon::{DaemonState, GrpcServer};
 use orchestra_runtime::{DockerClient, DockerRuntimeProvider};
 use orchestra_storage::Database;
@@ -58,7 +59,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .add_service(NetworkServiceServer::new(grpc.clone()))
         .add_service(EbpfServiceServer::new(grpc.clone()))
         .add_service(MeshServiceServer::new(grpc))
-        .serve(args.listen_addr)
+        .serve_with_shutdown(args.listen_addr, shutdown_signal())
         .await?;
 
     Ok(())

@@ -377,17 +377,8 @@ impl ClusterService for GrpcServer {
             .await
             .map_err(|e| Status::internal(e.to_string()))?;
 
-        for mut node in nodes {
-            if let Some(ref cid) = node.status.container_id {
-                self.state.runtime.start_node(cid).await.map_err(|e| {
-                    Status::internal(format!("Failed to start node {}: {e}", node.name))
-                })?;
-                node.status.state = NodeState::Ready;
-                save_node(&self.state.db, &node)
-                    .await
-                    .map_err(|e| Status::internal(e.to_string()))?;
-            }
-        }
+        crate::lifecycle::start_cluster_nodes(&self.state.db, self.state.runtime.clone(), nodes)
+            .await?;
 
         cluster.status.state = ClusterState::Running;
         save_cluster(&self.state.db, &cluster)
@@ -418,17 +409,13 @@ impl ClusterService for GrpcServer {
             .await
             .map_err(|e| Status::internal(e.to_string()))?;
 
-        for mut node in nodes {
-            if let Some(ref cid) = node.status.container_id {
-                self.state.runtime.stop_node(cid, 30).await.map_err(|e| {
-                    Status::internal(format!("Failed to stop node {}: {e}", node.name))
-                })?;
-                node.status.state = NodeState::Stopped;
-                save_node(&self.state.db, &node)
-                    .await
-                    .map_err(|e| Status::internal(e.to_string()))?;
-            }
-        }
+        crate::lifecycle::stop_cluster_nodes(
+            &self.state.db,
+            self.state.runtime.clone(),
+            nodes,
+            30,
+        )
+        .await?;
 
         cluster.status.state = ClusterState::Stopped;
         save_cluster(&self.state.db, &cluster)

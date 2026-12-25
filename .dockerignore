@@ -16,10 +16,7 @@ docs/
 !README.md
 
 # Deployment configs
-deployments/*
-!deployments/docker/
-deployments/docker/*
-!deployments/docker/observe-entrypoint.sh
+deployments/
 images/
 
 # CI

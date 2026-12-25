@@ -1,3 +1,88 @@
 name: Build Images
 
+on:
+  push:
+    paths:
+      - 'images/**'
+      - 'proto/**'
+      - 'deployments/docker/Dockerfile.daemon'
+      - 'deployments/docker/Dockerfile.mesh'
+      - 'scripts/build-node-images.sh'
+      - 'scripts/build_orchestra_daemon.sh'
+      - 'scripts/build_mesh.sh'
+      - 'scripts/load-images.sh'
+      - '.github/workflows/build-images.yml'
+    branches: [main,security-orchestra-check,mybuilds]
+  pull_request:
+    paths:
+      - 'images/**'
+      - 'proto/**'
+      - 'deployments/docker/Dockerfile.daemon'
+      - 'deployments/docker/Dockerfile.mesh'
+      - 'scripts/build-node-images.sh'
+      - 'scripts/build_orchestra_daemon.sh'
+      - 'scripts/build_mesh.sh'
+      - 'scripts/load-images.sh'
+      - '.github/workflows/build-images.yml'
+  workflow_dispatch:
 
+jobs:
+  build-matrix:
+    name: Build orchestra-node Images
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        k8s_version: ["1.35.9", "1.36.6", "1.37.1"]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image for Kubernetes v${{ matrix.k8s_version }}
+        run: |
+          docker build \
+            --build-arg KUBERNETES_VERSION="v${{ matrix.k8s_version }}" \
+            --tag orchestra-node:${{ matrix.k8s_version }} \
+            images/orchestra-node-v${{ matrix.k8s_version }}
+
+  build-runtime:
+    name: Build Runtime Images
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: orchestra-daemon
+            dockerfile: deployments/docker/Dockerfile.daemon
+            context: .
+            target: runtime
+            tag: "1.1"
+          - name: orchestra-mesh
+            dockerfile: deployments/docker/Dockerfile.mesh
+            context: .
+            target: mesh-runtime
+            tag: "1.1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build ${{ matrix.name }}:${{ matrix.tag }}
+        run: |
+          TARGET_ARGS=()
+          if [ -n "${{ matrix.target }}" ]; then
+            TARGET_ARGS=(--target "${{ matrix.target }}")
+          fi
+          docker build \
+            "${TARGET_ARGS[@]}" \
+            --tag "${{ matrix.name }}:${{ matrix.tag }}" \
+            -f "${{ matrix.dockerfile }}" \
+            "${{ matrix.context }}"
