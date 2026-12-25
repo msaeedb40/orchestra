@@ -96,11 +96,15 @@ cd orchestra
 ### Step-by-step
 
 ```bash
-./setup.sh --check    # Validate system requirements
-./setup.sh --deps     # Install system packages (needs sudo)
-./setup.sh --build    # Build workspace + node images
-./setup.sh --install  # Install binaries to ~/.local/bin
-./setup.sh --daemon   # Configure & start orchestrad as systemd user service 
+./setup.sh --check          # Validate system requirements
+./setup.sh --deps           # Install system packages (needs sudo)
+./setup.sh --build          # Build workspace + node images
+./setup.sh --daemon-image   # Build orchestra-daemon:1.1 from Dockerfile.daemon
+./setup.sh --mesh-image     # Build orchestra-mesh:1.1 from Dockerfile.mesh
+./setup.sh --load-images    # Load daemon & mesh images into node containers
+./setup.sh --install        # Install binaries to ~/.local/bin
+./setup.sh --daemon         # Configure & start orchestrad as systemd user service
+./setup.sh --smoke-test     # Run full smoke test (health, create, stop/start, mesh, delete)
 ```
 
 ### Verify
@@ -129,6 +133,10 @@ orchestra cluster get my-cluster
 
 # List nodes
 orchestra node list my-cluster
+
+# Stop / start all node containers in parallel (start reloads systemd & restarts kubelet)
+orchestra cluster stop my-cluster
+orchestra cluster start my-cluster
 
 # Inspect eBPF dataplane
 orchestra ebpf status
@@ -211,6 +219,10 @@ orchestra mesh connectivity status
 Deploy the least-privilege `orchestra-mesh-agent` `DaemonSet` and `Mesh` CRD (`mesh.orchestra.io/v1alpha1`) per cluster:
 
 ```bash
+# Build runtime images (Dockerfile.daemon / Dockerfile.mesh)
+./scripts/build_orchestra_daemon.sh --image
+./scripts/build_mesh.sh --image
+
 # Load orchestra-daemon:1.1 and orchestra-mesh:1.1 into node containers
 ./scripts/load-images.sh --cluster mycluster0
 
