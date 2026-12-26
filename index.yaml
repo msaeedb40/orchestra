@@ -3,10 +3,10 @@ entries:
   orchestra:
   - apiVersion: v2
     appVersion: 1.2.2
-    created: "2026-12-26T17:20:23.549275888Z"
+    created: "2026-12-26T20:40:55.211534032Z"
     description: Orchestra — Kubernetes cluster orchestration and multi-cluster mesh
       platform powered by Rust, Docker containers, and eBPF networking.
-    digest: 590592a5cd3eccc34213940d2647f1664f164f49a2970f0c3a3f2938a0a7af3f
+    digest: afb1de145c154d16fb17cb274743d0ad989a23f1cf60962b2435247630058233
     home: https://github.com/msaeedb40/orchestra
     keywords:
     - kubernetes
@@ -29,7 +29,7 @@ entries:
     version: 1.2.2
   - apiVersion: v2
     appVersion: 1.2.1
-    created: "2026-12-26T17:20:23.548572342Z"
+    created: "2026-12-26T20:40:55.210884605Z"
     description: Orchestra — Kubernetes cluster orchestration and multi-cluster mesh
       platform powered by Rust, Docker containers, and eBPF networking.
     digest: cb4bee54f6b045ccdb25fb1e08d2d7275ad7b67f8f3800915ca46a9292eaddf0
@@ -53,4 +53,4 @@ entries:
     urls:
     - https://msaeedb40.github.io/orchestra/orchestra-1.2.1.tgz
     version: 1.2.1
-generated: "2026-12-26T17:20:23.547620546Z"
+generated: "2026-12-26T20:40:55.209994139Z"
