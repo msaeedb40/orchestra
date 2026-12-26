@@ -11,7 +11,7 @@ image:
 
 containerd:
   enabled: true
-  socketPath: "/var/containerd/containerd.sock"
+  socketPath: "/run/containerd/containerd.sock"
 
 mesh:
   spec:

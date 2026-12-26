@@ -239,7 +239,7 @@ kubectl apply -f ./mymesh.yaml
 kubectl apply -f ./mymeshvip.yaml
 ```
 
-- **containerd Socket Mount**: Helm mounts `/var/containerd/containerd.sock` (`containerd.enabled: true`) into both `orchestrad` and `orchestra-mesh-agent` and exposes `CONTAINERD_SOCKET`.
+- **containerd Socket Mount**: Helm mounts `/run/containerd/containerd.sock` (`containerd.enabled: true`) into both `orchestrad` and `orchestra-mesh-agent` and exposes `CONTAINERD_SOCKET`.
 - **BGP & WireGuard Enabled**: Both WireGuard (UDP `51820`) and native Rust BGP (`localASN: 64512`, `peerASN: 64513`, TCP `179`) are enabled by default in Helm values and established on `join_cluster`.
 - **MeshVIP CRD**: `meshvips.mesh.orchestra.io/v1alpha1` (`mvip`) manages shared IPv4 VIP pools (`CIDR` or `start-end` ranges) for `orchestra-system` services across clusters.
 - **Observability**: The agent exposes Prometheus metrics at `:9090/metrics`, health at `:9090/healthz`, and structured audit logs (`orchestra_mesh::audit`).

@@ -60,7 +60,7 @@ docker:
 # containerd runtime socket mounted into Orchestra pods
 containerd:
   enabled: true
-  socketPath: "/var/containerd/containerd.sock"
+  socketPath: "/run/containerd/containerd.sock"
 
 # eBPF host filesystem mounts
 ebpf:

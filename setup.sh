@@ -184,9 +184,21 @@ detect_docker() {
 }
 detect_docker
 
+# ── 1b. Detect containerd Socket ─────────────────────────────────────
+detect_containerd() {
+    if [ -n "${CONTAINERD_SOCKET:-}" ] && [ -S "${CONTAINERD_SOCKET}" ]; then
+        export CONTAINERD_SOCKET
+    elif [ -S "/run/containerd/containerd.sock" ]; then
+        export CONTAINERD_SOCKET="/run/containerd/containerd.sock"
+    elif [ -S "/var/run/containerd/containerd.sock" ]; then
+        export CONTAINERD_SOCKET="/var/run/containerd/containerd.sock"
+    fi
+}
+detect_containerd
+
 build_node_image() {
     if [ -z "${DOCKER_HOST:-}" ] || ! command -v docker &>/dev/null; then
-        warn "Docker is not available; skipping node image build for '${NODE_VERSION}'."
+        warn "Docker is not available; skipping node imge build for '${NODE_VERSION}'."
         return 0
     fi
     if [[ "${NODE_VERSION}" == "all" ]]; then

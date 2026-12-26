@@ -86,7 +86,7 @@ By default, Orchestra mounts the host `containerd` socket as a `hostPath` (`type
 ```yaml
 containerd:
   enabled: true
-  socketPath: "/var/containerd/containerd.sock"
+  socketPath: "/run/containerd/containerd.sock"
 ```
 
 ### eBPF Host Mounts
@@ -290,7 +290,7 @@ helm upgrade --install orchestra ./deployments/kubernetes/orchestra \
 | `docker.mode` | `"socket"` | Docker connection mode (`socket` or `tcp`) |
 | `docker.tcpHost` | `""` | Remote Docker host (when `docker.mode=tcp`) |
 | `containerd.enabled` | `true` | Mount host `containerd` socket as a `Socket` volume |
-| `containerd.socketPath` | `"/var/containerd/containerd.sock"` | Host path and mount path for `containerd.sock` |
+| `containerd.socketPath` | `"/run/containerd/containerd.sock"` | Host path and mount path for `containerd.sock` |
 | `ebpf.enabled` | `true` | Mount `/sys/fs/bpf` and `/lib/modules` |
 | `mesh.spec.enabled` | `true` | Enable Orchestra Mesh |
 | `mesh.spec.transport.enabled` | `true` | Enable WireGuard tunnel transport |

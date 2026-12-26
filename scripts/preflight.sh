@@ -102,6 +102,18 @@ else
     fail "Docker not found — install Docker Engine or Docker Desktop"
 fi
 
+if [ -n "${CONTAINERD_SOCKET:-}" ] && [ -S "${CONTAINERD_SOCKET}" ]; then
+    pass "containerd socket: ${CONTAINERD_SOCKET}"
+elif [ -S "/run/containerd/containerd.sock" ]; then
+    export CONTAINERD_SOCKET="/run/containerd/containerd.sock"
+    pass "containerd socket: /run/containerd/containerd.sock"
+elif [ -S "/var/run/containerd/containerd.sock" ]; then
+    export CONTAINERD_SOCKET="/var/run/containerd/containerd.sock"
+    pass "containerd socket: /var/run/containerd/containerd.sock"
+else
+    warn "containerd socket not found at /run/containerd/containerd.sock"
+fi
+
 # ── 4. System Packages ───────────────────────────────────────────────
 header "System Packages"
 

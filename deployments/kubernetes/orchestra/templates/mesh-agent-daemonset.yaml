@@ -54,7 +54,7 @@ spec:
           volumeMounts:
             {{- if (.Values.containerd).enabled }}
             - name: containerd-socket
-              mountPath: {{ .Values.containerd.socketPath | default "/var/containerd/containerd.sock" }}
+              mountPath: {{ .Values.containerd.socketPath | default "/run/containerd/containerd.sock" }}
             {{- end }}
             {{- if .Values.ebpf.enabled }}
             - name: bpf-fs
@@ -64,7 +64,7 @@ spec:
         {{- if (.Values.containerd).enabled }}
         - name: containerd-socket
           hostPath:
-            path: {{ .Values.containerd.socketPath | default "/var/containerd/containerd.sock" }}
+            path: {{ .Values.containerd.socketPath | default "/run/containerd/containerd.sock" }}
             type: Socket
         {{- end }}
         {{- if .Values.ebpf.enabled }}

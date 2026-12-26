@@ -15,7 +15,7 @@ use orchestra_storage::Database;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use tonic::transport::Server;
-use tracing::{Level, info};
+use tracing::{Level, info, warn};
 
 #[derive(Parser, Debug)]
 #[command(name = "orchestrad", author, version, about = "Orchestra Daemon")]
@@ -35,6 +35,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let args = Args::parse();
     info!("Starting orchestrad v{}", env!("CARGO_PKG_VERSION"));
+
+    let containerd_socket = std::env::var("CONTAINERD_SOCKET")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "/run/containerd/containerd.sock".to_string());
+    if std::path::Path::new(&containerd_socket).exists() {
+        info!(socket = %containerd_socket, "Detected containerd socket");
+    } else {
+        warn!(socket = %containerd_socket, "containerd socket not found; CRI operations require containerd");
+    }
 
     let db = match args.db_path {
         Some(path) => Database::open(path)?,

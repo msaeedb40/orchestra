@@ -24,7 +24,7 @@ data:
   ORCHESTRA_CNI: {{ .Values.mesh.agent.cni | quote }}
   ORCHESTRA_MESH_IFACE: {{ .Values.mesh.spec.transport.tunnelInterface | default "orch-wg0" | quote }}
   {{- if (.Values.containerd).enabled }}
-  CONTAINERD_SOCKET: {{ .Values.containerd.socketPath | default "/var/containerd/containerd.sock" | quote }}
+  CONTAINERD_SOCKET: {{ .Values.containerd.socketPath | default "/run/containerd/containerd.sock" | quote }}
   {{- end }}
 
   {{- if eq .Values.docker.mode "socket" }}

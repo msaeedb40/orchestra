@@ -34,6 +34,16 @@ async fn main() {
         .and_then(|v| v.parse().ok())
         .unwrap_or(15);
 
+    let containerd_socket = std::env::var("CONTAINERD_SOCKET")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "/run/containerd/containerd.sock".to_string());
+    if std::path::Path::new(&containerd_socket).exists() {
+        info!(socket = %containerd_socket, "Detected containerd socket");
+    } else {
+        warn!(socket = %containerd_socket, "containerd socket not found");
+    }
+
     let wg_preflight = preflight_wireguard(wireguard_port);
     if !wg_preflight.ready() {
         warn!(
