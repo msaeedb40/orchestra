@@ -5,8 +5,64 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.2] - 2026-12-26 (patch update)
+
+**Full Changelog**: https://github.com/msaeedb40/orchestra/compare/v1.2.1...v1.2.2
+
+
+### Added
+- **`containerd` Socket Mount**: Added `containerd.enabled` (`true`) and `containerd.socketPath` (`"/var/containerd/containerd.sock"`) to Helm values (`values.yaml`, `mesh-values.yaml`, `ci/test-values.yaml`), mounted as a `hostPath` (`type: Socket`) volume in both `orchestrad` and `orchestra-mesh-agent`, with `CONTAINERD_SOCKET` exposed via both ConfigMaps.
+- **`MeshVIP` CRD (`meshvips.mesh.orchestra.io/v1alpha1`)**: Added `deployments/kubernetes/orchestra/crds/meshvip.yaml` (short name `mvip`), RBAC rules in `mesh-agent-rbac.yaml`, and Rust pool allocation/reconciliation in `crates/orchestra-mesh/src/crd/meshvip.rs` for sharing IPv4 VIP pools (CIDR or `start-end` ranges) across clusters for services in `orchestra-system`.
+- **Explicit BGP & WireGuard Configuration**: Added `mesh.spec.transport.enabled` (`true`) and `mesh.spec.routing.bgp` (`enabled: true`, `localASN: 64512`, `peerASN: 64513`, `port: 179`) to `Mesh` CRD, Helm values, `ConfigMap`, `Deployment`, `DaemonSet`, and `Service` templates.
+- **Helm Chart Packaging in Releases**: Updated `.github/workflows/release.yml` to install Helm, lint and package `deployments/kubernetes/orchestra` (`orchestra-1.2.2.tgz`), copy `mesh-values.yaml`, generate checksums, and upload them as GitHub Release assets for no-clone installs.
+- **Angular 22 UI/UX Site & Helm Pages Repo**: Added `docs-site/` with an interactive 3D Orchestra dataplane traffic flow visualization (BGP arc, scenarios, presets, telemetry), overview/persona guides, CSP/XSRF/accessibility hardening, and `.github/workflows/helm-pages.yml` publishing both the UI and Helm repository to `orchestra-pg` (`https://msaeedb40.github.io/orchestra/`).
+- **CI Helm Verification**: Added `security-check-orchestra` branch coverage and assertions in `.github/workflows/ci.yml` verifying `containerd`, `MeshVIP`, BGP, and WireGuard rendering.
+- **Setup & Daemon Image Tooling**: Integrated `scripts/load-images.sh` via `./setup.sh --load-images [--cluster <NAME>]` and wired `./setup.sh --daemon-image` via `scripts/build_orchestra_daemon.sh`.
+- **Cluster Lifecycle & Helper Modules**: Added lifecycle, signal handling, API, and Kubernetes helper improvements (`cbe136c`).
+
+### Fixed
+- Fixed `setup.sh --node-version <ver|all>` so it works both standalone and with `--build`, strips a leading `v` prefix (e.g. `v1.37.1` → `1.37.1`), and handles `all` cleanly without failing `docker image inspect`.
+- Wired BGP peering session registration/establishment (`Start` → `TcpConnected` → `Open` → `Keepalive` → `Update`) into `MeshControlPlane::join_cluster()` and peer cleanup into `dejoin_cluster()` so `bgpd` stays in sync with WireGuard tunnels.
+- Guarded `ServiceMonitor` template rendering when the Prometheus Operator CRD is not installed.
+- Replaced placeholder checkout step in `.github/workflows/release.yml` with native `x86_64` binary installation and `./setup.sh --check` verification.
+- Fixed `docs-site` strict CSP styling by disabling `inlineCritical` CSS and aligned footer link contrast.
+
+### Changed
+- Bumped Helm `Chart.yaml` `version` and `appVersion` to `1.2.2`.
+- Updated `README.md` and `docs/user-guide/helm-deployment.md` with no-clone Helm install commands, `containerd` socket mounts, `MeshVIP` CRD usage, BGP/WireGuard defaults, and `./setup.sh --node-version` examples.
+- Consolidated `deployments/kubernetes/orchestra/values.yaml` defaults for `security` and `observability` and formatted Rust sources with `cargo fmt`.
+
+---
+
+**Full Changelog**: https://github.com/msaeedb40/orchestra/compare/v1.2.1...main
+
+### Added
+- **`containerd` Socket Mount**: Added `containerd.enabled` (`true`) and `containerd.socketPath` (`"/var/containerd/containerd.sock"`) to Helm values (`values.yaml`, `mesh-values.yaml`, `ci/test-values.yaml`), mounted as a `hostPath` (`type: Socket`) volume in both `orchestrad` and `orchestra-mesh-agent`, with `CONTAINERD_SOCKET` exposed via both ConfigMaps.
+- **`MeshVIP` CRD (`meshvips.mesh.orchestra.io/v1alpha1`)**: Added `deployments/kubernetes/orchestra/crds/meshvip.yaml` (short name `mvip`), RBAC rules in `mesh-agent-rbac.yaml`, and Rust pool allocation/reconciliation in `crates/orchestra-mesh/src/crd/meshvip.rs` for sharing IPv4 VIP pools (CIDR or `start-end` ranges) across clusters for services in `orchestra-system`.
+- **Explicit BGP & WireGuard Configuration**: Added `mesh.spec.transport.enabled` (`true`) and `mesh.spec.routing.bgp` (`enabled: true`, `localASN: 64512`, `peerASN: 64513`, `port: 179`) to `Mesh` CRD, Helm values, `ConfigMap`, `Deployment`, `DaemonSet`, and `Service` templates.
+- **Helm Chart Packaging in Releases**: Updated `.github/workflows/release.yml` to install Helm, lint and package `deployments/kubernetes/orchestra` (`orchestra-1.2.2.tgz`), copy `mesh-values.yaml`, generate checksums, and upload them as GitHub Release assets for no-clone installs.
+- **Angular 22 UI/UX Site & Helm Pages Repo**: Added `docs-site/` with an interactive 3D Orchestra dataplane traffic flow visualization (BGP arc, scenarios, presets, telemetry), overview/persona guides, CSP/XSRF/accessibility hardening, and `.github/workflows/helm-pages.yml` publishing both the UI and Helm repository to `orchestra-pg` (`https://msaeedb40.github.io/orchestra/`).
+- **CI Helm Verification**: Added `security-check-orchestra` branch coverage and assertions in `.github/workflows/ci.yml` verifying `containerd`, `MeshVIP`, BGP, and WireGuard rendering.
+- **Setup & Daemon Image Tooling**: Integrated `scripts/load-images.sh` via `./setup.sh --load-images [--cluster <NAME>]` and wired `./setup.sh --daemon-image` via `scripts/build_orchestra_daemon.sh`.
+- **Cluster Lifecycle & Helper Modules**: Added lifecycle, signal handling, API, and Kubernetes helper improvements (`cbe136c`).
+
+### Fixed
+- Fixed `setup.sh --node-version <ver|all>` so it works both standalone and with `--build`, strips a leading `v` prefix (e.g. `v1.37.1` → `1.37.1`), and handles `all` cleanly without failing `docker image inspect`.
+- Wired BGP peering session registration/establishment (`Start` → `TcpConnected` → `Open` → `Keepalive` → `Update`) into `MeshControlPlane::join_cluster()` and peer cleanup into `dejoin_cluster()` so `bgpd` stays in sync with WireGuard tunnels.
+- Guarded `ServiceMonitor` template rendering when the Prometheus Operator CRD is not installed.
+- Replaced placeholder checkout step in `.github/workflows/release.yml` with native `x86_64` binary installation and `./setup.sh --check` verification.
+- Fixed `docs-site` strict CSP styling by disabling `inlineCritical` CSS and aligned footer link contrast.
+
+### Changed
+- Bumped Helm `Chart.yaml` `version` and `appVersion` to `1.2.2`.
+- Updated `README.md` and `docs/user-guide/helm-deployment.md` with no-clone Helm install commands, `containerd` socket mounts, `MeshVIP` CRD usage, BGP/WireGuard defaults, and `./setup.sh --node-version` examples.
+- Consolidated `deployments/kubernetes/orchestra/values.yaml` defaults for `security` and `observability` and formatted Rust sources with `cargo fmt`.
+
+---
 
 ## [1.2.1] - 2026-12-23 (Minor update)
+
+**Full Changelog**: https://github.com/msaeedb40/orchestra/compare/v1.1.1...v1.2.1
 
 ### issues fixed
 - Fixed `mesh.agent.cni` default in `deployments/kubernetes/orchestra/values.yaml` (was `["",""]`) to accept `"cilium"` or `"calico"` with Helm render-time validation in `templates/mesh-agent-configmap.yaml`.
@@ -40,7 +96,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
-## [1.1.1] - 2026-12-20  (patch - orchestra-mesh to fix errors )     
+## [1.1.1] - 2026-12-20  (patch - orchestra-mesh to fix errors )
+
+**Full Changelog**: https://github.com/msaeedb40/orchestra/compare/v1.1.0...v1.1.1
 
 ### issues are : 
 - Duplicate `mesh-runtime` stage existed in `deployments/docker/Dockerfile` alongside `deployments/docker/Dockerfile.mesh`, and `.github/workflows/build-images.yml` built `orchestra-mesh:1.1` from `Dockerfile` instead of `Dockerfile.mesh`.
@@ -76,21 +134,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.1.0] - 2026-12-18 (minor updates)
 
-### Added
-- **Multi-Cluster, Multi-CNI Mesh Manifests**: Added `deployments/kubernetes/mesh-values.yaml`, `deployments/kubernetes/orchestra-mesh-agent-calico.yaml`, and `deployments/kubernetes/orchestra-mesh-agent-cilium.yaml` for deploying `orchestra-mesh:1.1` across Calico and Cilium clusters.
-- **`orchestra ebpf enable` CLI & gRPC**: Added `EbpfService.EnableEbpf` RPC in `proto/orchestra/ebpf/v1/ebpf.proto`, `orchestra-daemon`, and `orchestra ebpf enable [--interface <IFACE>]` in `orchestra-cli`.
-- **Mesh Container Build & Compose Profile**: Added `mesh-runtime` stage in `deployments/docker/Dockerfile`, `scripts/build_mesh.sh`, `setup.sh --mesh-image`, and the `mesh` profile in `deployments/docker/docker-compose.yml` (`orchestra-daemon:1.1` and `orchestra-mesh:1.1`).
-- **Example Mesh Configs**: Added `configs/examples/mesh.yaml` and `configs/examples/mesh-values.yaml`.
-
-### Changed
-- **Helm Chart & CI Values**: Updated `deployments/kubernetes/orchestra/values.yaml` and `ci/test-values.yaml` with `mesh.clusters` (`src_*` / `dst_*` topology, CIDRs, imports/exports) and `ebpf.enabled: true`.
-- **Docs & GitHub Workflows**: Updated `docs/configuration/schema.md`, `docs/user-guide/helm-deployment.md`, `docs/user-guide/cni-integration.md`, `docs/user-guide/cli-reference.md`, and `.github/workflows/` (`build-images.yml` runtime/mesh image builds and `ci.yml` Helm lint).
-
-
-
-
-
-## [1.1.0] - 2026-12-18 (minor updates)
+**Full Changelog**: https://github.com/msaeedb40/orchestra/compare/v0.1.0...v1.1.0
 
 ### Added
 - **Multi-Cluster, Multi-CNI Mesh Manifests**: Added `deployments/kubernetes/mesh-values.yaml`, `deployments/kubernetes/orchestra-mesh-agent-calico.yaml`, and `deployments/kubernetes/orchestra-mesh-agent-cilium.yaml` for deploying `orchestra-mesh:1.1` across Calico and Cilium clusters.
@@ -176,4 +220,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Comprehensive architectural specifications, user guides, CLI reference, and developer guides.
   - Systemd service unit and Docker Compose deployment manifests.
   - Developer operational helper scripts (`build.sh`, `test.sh`, `lint.sh`, `build-ebpf.sh`).
+
+---
+
+## Full Changelog & Releases
+
+| Release | Date | Compare / Release Link |
+|---------|------|------------------------|
+| `v1.2.2` | 2026-12-26 | [Release `v1.2.2`](https://github.com/msaeedb40/orchestra/releases/tag/v1.2.2) · [Compare `v1.2.1...v1.2.2`](https://github.com/msaeedb40/orchestra/compare/v1.2.1...v1.2.2) |
+| `v1.2.1` | 2026-12-23 | [Release `v1.2.1`](https://github.com/msaeedb40/orchestra/releases/tag/v1.2.1) · [Compare `v1.1.1...v1.2.1`](https://github.com/msaeedb40/orchestra/compare/v1.1.1...v1.2.1) |
+| `v1.1.1` | 2026-12-20 | [Release `v1.1.1`](https://github.com/msaeedb40/orchestra/releases/tag/v1.1.1) · [Compare `v1.1.0...v1.1.1`](https://github.com/msaeedb40/orchestra/compare/v1.1.0...v1.1.1) |
+| `v1.1.0` | 2026-12-18 | [Release `v1.1.0`](https://github.com/msaeedb40/orchestra/releases/tag/v1.1.0) · [Compare `v0.1.0...v1.1.0`](https://github.com/msaeedb40/orchestra/compare/v0.1.0...v1.1.0) |
+| `v0.1.0` | 2026-11-07 | [Release `v0.1.0`](https://github.com/msaeedb40/orchestra/releases/tag/v0.1.0) · [Commits](https://github.com/msaeedb40/orchestra/commits/v0.1.0) |
+
+[1.2.2]: https://github.com/msaeedb40/orchestra/releases/tag/v1.2.2
+[1.2.1]: https://github.com/msaeedb40/orchestra/releases/tag/v1.2.1
+[1.1.1]: https://github.com/msaeedb40/orchestra/releases/tag/v1.1.1
+[1.1.0]: https://github.com/msaeedb40/orchestra/releases/tag/v1.1.0
+[0.1.0]: https://github.com/msaeedb40/orchestra/releases/tag/v0.1.0
 

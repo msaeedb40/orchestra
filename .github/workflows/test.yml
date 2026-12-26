@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [main, mybuilds]
+    branches: [main, security-check-orchestra, mybuilds]
   pull_request:
     branches: [main]
 

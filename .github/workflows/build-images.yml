@@ -12,7 +12,7 @@ on:
       - 'scripts/build_mesh.sh'
       - 'scripts/load-images.sh'
       - '.github/workflows/build-images.yml'
-    branches: [main,security-orchestra-check,mybuilds]
+    branches: [main, security-check-orchestra, mybuilds]
   pull_request:
     paths:
       - 'images/**'
