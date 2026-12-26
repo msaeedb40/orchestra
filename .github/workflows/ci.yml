@@ -106,3 +106,10 @@ jobs:
           echo "$RENDERED" | grep -q 'ORCHESTRA_MESH_WIREGUARD_ENABLED: "true"'
           echo "$RENDERED" | grep -q 'ORCHESTRA_MESH_VIP_ENABLED: "true"'
           echo "$RENDERED" | grep -q '"meshvips"'
+          NO_DOCKER=$(helm template orchestra deployments/kubernetes/orchestra \
+            -f deployments/kubernetes/orchestra/ci/test-values.yaml \
+            --set docker.mode=none \
+            -s templates/deployment.yaml)
+          ! echo "$NO_DOCKER" | grep -q "name: docker-socket"
+          grep -q "description:" deployments/kubernetes/orchestra/crds/mesh.yaml
+          grep -q "description:" deployments/kubernetes/orchestra/crds/meshvip.yaml

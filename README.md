@@ -239,9 +239,9 @@ kubectl apply -f ./mymesh.yaml
 kubectl apply -f ./mymeshvip.yaml
 ```
 
-- **containerd Socket Mount**: Helm mounts `/run/containerd/containerd.sock` (`containerd.enabled: true`) into both `orchestrad` and `orchestra-mesh-agent` and exposes `CONTAINERD_SOCKET`.
+- **containerd Socket Mount & Lazy Docker Fallback**: Helm mounts `/run/containerd/containerd.sock` (`containerd.enabled: true`) into both `orchestrad` and `orchestra-mesh-agent` and exposes `CONTAINERD_SOCKET`. Set `--set docker.mode=none` for in-cluster `containerd`-only nodes (`orchestrad` starts in mesh-only mode via `DockerClient::connect_lazy()`).
 - **BGP & WireGuard Enabled**: Both WireGuard (UDP `51820`) and native Rust BGP (`localASN: 64512`, `peerASN: 64513`, TCP `179`) are enabled by default in Helm values and established on `join_cluster`.
-- **MeshVIP CRD**: `meshvips.mesh.orchestra.io/v1alpha1` (`mvip`) manages shared IPv4 VIP pools (`CIDR` or `start-end` ranges) for `orchestra-system` services across clusters.
+- **MeshVIP CRD**: `meshvips.mesh.orchestra.io/v1alpha1` (`mvip`) manages shared IPv4 VIP pools (`CIDR` or `start-end` ranges) for `orchestra-system` services across clusters. `orchestra-mesh-agent` reconciles `MeshVIP` CRs live and patches `meshvips/status`. Inspect all CRD fields with `kubectl explain mesh.spec` and `kubectl explain meshvip.spec`.
 - **Observability**: The agent exposes Prometheus metrics at `:9090/metrics`, health at `:9090/healthz`, and structured audit logs (`orchestra_mesh::audit`).
 - **eBPF & Hook Isolation**: Pins strictly under `/sys/fs/bpf/orchestra/mesh/` and probes XDP/TC hooks before attaching to avoid disturbing Cilium or Calico.
 - **Optional Community Mesh**: Provider-mesh federation (`community_mesh`) is available for existing Cilium Cluster Mesh / Calico multi-cluster domains and is **disabled by default** (`community_mesh.enabled: false`).

@@ -39,9 +39,11 @@ spec:
       schema:
         openAPIV3Schema:
           type: object
+          description: MeshVIP defines a cross-cluster IPv4 virtual IP (VIP) address pool for services in orchestra-system advertised over BGP and WireGuard.
           properties:
             spec:
               type: object
+              description: Desired state for the cross-cluster VIP pool and its service assignments.
               required:
                 - enabled
                 - addresses
@@ -49,12 +51,15 @@ spec:
                 enabled:
                   type: boolean
                   default: true
+                  description: Enables or disables VIP allocation and advertisement for this pool.
                 autoAssign:
                   type: boolean
                   default: true
+                  description: Automatically assigns available pool IPs to services without a preferredIP.
                 serviceNamespace:
                   type: string
                   default: orchestra-system
+                  description: Default Kubernetes namespace for services allocated from this VIP pool.
                 addresses:
                   type: array
                   minItems: 1
@@ -68,22 +73,29 @@ spec:
                   description: Participating mesh cluster names sharing this VIP pool.
                 services:
                   type: array
+                  description: Services assigned virtual IPs from this pool across participating clusters.
                   items:
                     type: object
+                    description: Service allocation request within the MeshVIP pool.
                     required:
                       - name
                     properties:
                       name:
                         type: string
+                        description: Service name to export and allocate a VIP for.
                       namespace:
                         type: string
                         default: orchestra-system
+                        description: Namespace of the service (defaults to orchestra-system).
                       cluster:
                         type: string
+                        description: Owning cluster name for the service endpoint.
                       preferredIP:
                         type: string
+                        description: Optional requested IPv4 address within spec.addresses.
                       ports:
                         type: array
+                        description: Exposed service ports associated with the allocated VIP.
                         items:
                           type: object
                           required:
@@ -91,100 +103,132 @@ spec:
                           properties:
                             name:
                               type: string
+                              description: Optional logical name for the port.
                             port:
                               type: integer
                               minimum: 1
                               maximum: 65535
+                              description: Service port exposed on the VIP.
                             targetPort:
                               type: integer
                               minimum: 1
                               maximum: 65535
+                              description: Target backend port on the cluster endpoint.
                             protocol:
                               type: string
                               enum:
                                 - TCP
                                 - UDP
                               default: TCP
+                              description: Transport protocol for the port (TCP or UDP).
                 advertisement:
                   type: object
+                  description: BGP and WireGuard advertisement configuration for allocated VIPs.
                   properties:
                     bgp:
                       type: object
+                      description: BGP /32 prefix advertisement settings for allocated VIPs.
                       properties:
                         enabled:
                           type: boolean
                           default: true
+                          description: Enables advertising allocated VIP /32 prefixes via Orchestra bgpd.
                         localASN:
                           type: integer
                           minimum: 1
                           maximum: 4294967295
                           default: 64512
+                          description: Local BGP autonomous system number (ASN).
                         peerASN:
                           type: integer
                           minimum: 1
                           maximum: 4294967295
                           default: 64513
+                          description: Remote peer BGP autonomous system number (ASN).
                         port:
                           type: integer
                           minimum: 1
                           maximum: 65535
                           default: 179
+                          description: TCP port used for BGP peering sessions.
                         communities:
                           type: array
                           items:
                             type: string
+                          description: Optional BGP community strings attached to advertised VIP prefixes.
                     wireguard:
                       type: object
+                      description: WireGuard tunnel interface settings carrying VIP traffic.
                       properties:
                         enabled:
                           type: boolean
                           default: true
+                          description: Enables WireGuard tunnel transport for allocated VIPs.
                         tunnelInterface:
                           type: string
                           default: orch-net0
+                          description: Orchestra-owned WireGuard interface name (e.g. orch-net0).
                         port:
                           type: integer
                           minimum: 1
                           maximum: 65535
                           default: 51820
+                          description: UDP listen port for the WireGuard interface.
             status:
               type: object
+              description: Observed VIP pool allocation and advertisement status reported by orchestra-mesh-agent.
               properties:
                 allocatedCount:
                   type: integer
+                  description: Number of VIP addresses currently allocated from the pool.
                 totalAddresses:
                   type: integer
+                  description: Total usable IPv4 addresses configured across spec.addresses.
                 availableAddresses:
                   type: integer
+                  description: Number of remaining unallocated IPv4 addresses in the pool.
                 bgpAdvertised:
                   type: boolean
+                  description: Indicates whether allocated VIP /32 prefixes are advertised via BGP.
                 wireguardEnabled:
                   type: boolean
+                  description: Indicates whether WireGuard transport is enabled for this VIP pool.
                 allocatedAddresses:
                   type: array
+                  description: List of active VIP allocations per service and cluster.
                   items:
                     type: object
                     properties:
                       service:
                         type: string
+                        description: Name of the service holding this VIP.
                       namespace:
                         type: string
+                        description: Namespace of the service holding this VIP.
                       cluster:
                         type: string
+                        description: Owning cluster for the service.
                       address:
                         type: string
+                        description: Allocated IPv4 virtual IP address.
                       pool:
                         type: string
+                        description: Source CIDR or range from spec.addresses.
                 conditions:
                   type: array
+                  description: Standard Kubernetes-style status conditions for the MeshVIP resource.
                   items:
                     type: object
                     properties:
                       type:
                         type: string
+                        description: Condition type (e.g. Ready).
                       status:
                         type: string
+                        description: Condition status (True, False, or Unknown).
                       reason:
                         type: string
+                        description: Short machine-readable reason for the condition transition.
                       message:
                         type: string
+                        description: Human-readable details describing the condition.

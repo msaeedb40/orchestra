@@ -33,49 +33,63 @@ spec:
       schema:
         openAPIV3Schema:
           type: object
+          description: Mesh defines a CNI-agnostic, multi-cluster Orchestra Mesh topology connecting Cilium and Calico clusters via WireGuard and native BGP.
           properties:
             spec:
               type: object
+              description: Desired state for the Orchestra Mesh control plane and dataplane.
               required:
                 - enabled
               properties:
                 enabled:
                   type: boolean
+                  description: Enables or disables Orchestra Mesh reconciliation, tunnels, and routes.
                 transport:
                   type: object
+                  description: Encrypted inter-cluster tunnel transport configuration.
                   properties:
                     enabled:
                       type: boolean
                       default: true
+                      description: Enables WireGuard encrypted transport between participating clusters.
                     type:
                       type: string
                       enum:
                         - WireGuard
                       default: WireGuard
+                      description: Tunnel transport protocol (WireGuard).
                     wireguardPort:
                       type: integer
                       minimum: 1
                       maximum: 65535
                       default: 51820
+                      description: UDP listen port used by the WireGuard tunnel interface.
                     tunnelInterface:
                       type: string
                       default: ""
+                      description: Orchestra-owned WireGuard interface name (must start with orch-, e.g. orch-net0).
                 security:
                   type: object
+                  description: Mesh identity, trust domain, and encryption settings.
                   properties:
                     trustDomain:
                       type: string
                       default: mesh.local
+                      description: Trust and service-discovery DNS domain for the mesh.
                     mutualTLS:
                       type: boolean
                       default: true
+                      description: Enables mutual authentication between mesh peers.
                     encryption:
                       type: boolean
                       default: true
+                      description: Enables encrypted cross-cluster traffic.
                 clusters:
                   type: array
+                  description: Participating Kubernetes clusters connected by this Mesh.
                   items:
                     type: object
+                    description: Specification of a single participating cluster in the mesh.
                     required:
                       - name
                       - cni
@@ -84,25 +98,31 @@ spec:
                     properties:
                       name:
                         type: string
+                        description: Unique cluster name within the mesh.
                       cni:
                         type: string
                         enum:
                           - cilium
                           - calico
+                        description: Primary CNI provider installed in the cluster (cilium or calico).
                       endpoint:
                         type: object
+                        description: Reachable LAN or public WireGuard gateway endpoint for the cluster.
                         required:
                           - address
                         properties:
                           address:
                             type: string
+                            description: Reachable IPv4 or IPv6 address for the cluster tunnel endpoint.
                           port:
                             type: integer
                             minimum: 1
                             maximum: 65535
                             default: 51820
+                            description: UDP port for the cluster WireGuard endpoint.
                       networking:
                         type: object
+                        description: Non-overlapping Pod and Service CIDRs assigned to the cluster.
                         required:
                           - podCIDR
                           - serviceCIDR
@@ -111,13 +131,17 @@ spec:
                             type: array
                             items:
                               type: string
+                            description: One or more non-overlapping IPv4 Pod CIDR blocks for the cluster.
                           serviceCIDR:
                             type: string
+                            description: Non-overlapping IPv4 Service CIDR block for the cluster.
                       services:
                         type: object
+                        description: Explicit cross-cluster service export and import declarations.
                         properties:
                           export:
                             type: array
+                            description: Services exported by this cluster into the global mesh registry.
                             items:
                               type: object
                               required:
@@ -126,10 +150,13 @@ spec:
                               properties:
                                 namespace:
                                   type: string
+                                  description: Kubernetes namespace of the exported service.
                                 name:
                                   type: string
+                                  description: Name of the exported service.
                           import:
                             type: array
+                            description: Services imported by this cluster from other mesh clusters.
                             items:
                               type: object
                               required:
@@ -138,10 +165,13 @@ spec:
                               properties:
                                 namespace:
                                   type: string
+                                  description: Kubernetes namespace of the imported service.
                                 name:
                                   type: string
+                                  description: Name of the imported service.
                 routing:
                   type: object
+                  description: Cross-cluster routing topology and native BGP peering configuration.
                   properties:
                     mode:
                       type: string
@@ -149,79 +179,105 @@ spec:
                         - FullMesh
                         - HubSpoke
                       default: FullMesh
+                      description: Inter-cluster routing topology mode (FullMesh or HubSpoke).
                     localPreference:
                       type: boolean
                       default: true
+                      description: Prefers local-cluster endpoints before failing over to remote clusters.
                     automaticRouteDiscovery:
                       type: boolean
                       default: true
+                      description: Automatically discovers and reconciles remote cluster Pod CIDR routes.
                     bgp:
                       type: object
+                      description: Native Orchestra Rust BGP daemon peering settings (isolated from Calico BGP).
                       properties:
                         enabled:
                           type: boolean
                           default: true
+                          description: Enables native Orchestra BGP peering and route exchange.
                         localASN:
                           type: integer
                           minimum: 1
                           maximum: 4294967295
                           default: 64512
+                          description: Local autonomous system number (ASN) for this mesh peer.
                         peerASN:
                           type: integer
                           minimum: 1
                           maximum: 4294967295
                           default: 64513
+                          description: Remote autonomous system number (ASN) expected from peer clusters.
                         port:
                           type: integer
                           minimum: 1
                           maximum: 65535
                           default: 179
+                          description: TCP port used for BGP peering sessions.
                 serviceDiscovery:
                   type: object
+                  description: Global multi-cluster DNS service discovery settings.
                   properties:
                     enabled:
                       type: boolean
                       default: true
+                      description: Enables global service export/import discovery across the mesh.
                     domain:
                       type: string
                       default: mesh.local
+                      description: DNS suffix for exported services (<service>.<namespace>.<domain>).
                     healthAware:
                       type: boolean
                       default: true
+                      description: Excludes unhealthy clusters and endpoints during resolution.
                     failover:
                       type: boolean
                       default: true
+                      description: Automatically fails over to healthy remote endpoints.
                 observability:
                   type: object
+                  description: Telemetry, Prometheus metrics, and tracing configuration for the mesh.
                   properties:
                     enabled:
                       type: boolean
                       default: true
+                      description: Enables mesh observability endpoints and telemetry collection.
                     metrics:
                       type: boolean
                       default: true
+                      description: Exposes Prometheus metrics on the mesh agent (:9090/metrics).
                     tracing:
                       type: boolean
                       default: true
+                      description: Enables structured tracing and audit events for mesh reconciliation.
             status:
               type: object
+              description: Observed status reported by the Orchestra Mesh Agent.
               properties:
                 connectedClusters:
                   type: integer
+                  description: Number of clusters currently reconciled and connected in the mesh.
                 activeTunnels:
                   type: integer
+                  description: Number of active WireGuard tunnels between participating clusters.
                 establishedBgpSessions:
                   type: integer
+                  description: Number of established BGP sessions/routes exchanged across the mesh.
                 conditions:
                   type: array
+                  description: Standard Kubernetes-style status conditions for the Mesh resource.
                   items:
                     type: object
                     properties:
                       type:
                         type: string
+                        description: Condition type (e.g. Ready).
                       status:
                         type: string
+                        description: Condition status (True, False, or Unknown).
                       reason:
                         type: string
+                        description: Short machine-readable reason for the condition transition.
                       message:
                         type: string
+                        description: Human-readable details describing the condition.

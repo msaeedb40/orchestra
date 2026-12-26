@@ -68,6 +68,10 @@ docker:
   tcpHost: "tcp://192.168.1.50:2376"
   tlsVerify: true
   tlsSecretName: docker-tls-certs
+
+# Option 3: containerd / mesh-only mode (in-cluster nodes without /var/run/docker.sock)
+docker:
+  mode: none
 ```
 
 ### Persistence
@@ -171,9 +175,11 @@ helm upgrade --install orchestra ./deployments/kubernetes/orchestra \
 kubectl apply -f ./mymesh.yaml
 kubectl apply -f ./mymeshvip.yaml
 
-# 5. Inspect live Mesh / MeshVIP status and CLI controls
+# 5. Inspect live Mesh / MeshVIP status, schema docs, and CLI controls
 kubectl get mesh orchestra-mesh -n orchestra-system -o yaml
 kubectl get meshvip orchestra-mesh-vip -n orchestra-system -o yaml
+kubectl explain mesh.spec
+kubectl explain meshvip.spec
 orchestra mesh status
 orchestra mesh routes list
 orchestra mesh connectivity status
