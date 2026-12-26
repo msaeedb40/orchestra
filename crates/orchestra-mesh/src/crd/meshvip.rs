@@ -243,11 +243,21 @@ pub fn count_pool_addresses(entries: &[String]) -> Result<usize, MeshError> {
     Ok(total)
 }
 
+/// Builds the Kubernetes REST path for listing `MeshVIP` resources in a namespace.
+pub fn meshvip_list_path(namespace: &str) -> String {
+    format!(
+        "/apis/{MESH_VIP_CRD_GROUP}/{MESH_VIP_CRD_VERSION}/namespaces/{namespace}/{MESH_VIP_CRD_PLURAL}"
+    )
+}
+
 /// Builds the Kubernetes REST path for a namespaced `MeshVIP` resource.
 pub fn meshvip_resource_path(namespace: &str, name: &str) -> String {
-    format!(
-        "/apis/{MESH_VIP_CRD_GROUP}/{MESH_VIP_CRD_VERSION}/namespaces/{namespace}/{MESH_VIP_CRD_PLURAL}/{name}"
-    )
+    format!("{}/{name}", meshvip_list_path(namespace))
+}
+
+/// Builds the Kubernetes REST path for patching a namespaced `MeshVIP` status subresource.
+pub fn meshvip_status_path(namespace: &str, name: &str) -> String {
+    format!("{}/status", meshvip_resource_path(namespace, name))
 }
 
 impl MeshVipResource {

@@ -7,7 +7,11 @@
 
 use super::{
     InClusterConfig, MeshResource, MeshStatus, mesh_list_path, mesh_resource_path,
-    mesh_status_path, reconcile_mesh_resource,
+    mesh_status_path,
+    meshvip::{
+        MeshVipResource, MeshVipStatus, meshvip_list_path, meshvip_status_path, reconcile_mesh_vip,
+    },
+    reconcile_mesh_resource,
 };
 use crate::control_plane::MeshControlPlane;
 use crate::error::MeshError;
@@ -19,6 +23,13 @@ use std::process::Command;
 pub struct MeshList {
     #[serde(default)]
     pub items: Vec<MeshResource>,
+}
+
+/// Kubernetes list envelope for `meshvips.mesh.orchestra.io/v1alpha1`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MeshVipList {
+    #[serde(default)]
+    pub items: Vec<MeshVipResource>,
 }
 
 /// Abstract Kubernetes API client for `Mesh` CRs.
@@ -125,6 +136,54 @@ impl MeshCrdClient for InClusterCurlClient {
         let _ = self.request("PATCH", &mesh_status_path(namespace, name), Some(&payload))?;
         Ok(())
     }
+}
+
+impl InClusterCurlClient {
+    /// Lists `MeshVIP` CRs in `namespace`.
+    pub fn list_meshvips(&self, namespace: &str) -> Result<Vec<MeshVipResource>, MeshError> {
+        let body = self.request("GET", &meshvip_list_path(namespace), None)?;
+        let list: MeshVipList = serde_json::from_str(&body)
+            .map_err(|e| MeshError::InvalidConfig(format!("failed to parse MeshVipList: {e}")))?;
+        Ok(list.items)
+    }
+
+    /// Patches the `meshvips/status` subresource for `namespace/name`.
+    pub fn patch_meshvip_status(
+        &self,
+        namespace: &str,
+        name: &str,
+        status: &MeshVipStatus,
+    ) -> Result<(), MeshError> {
+        let payload = serde_json::json!({ "status": status }).to_string();
+        let _ = self.request(
+            "PATCH",
+            &meshvip_status_path(namespace, name),
+            Some(&payload),
+        )?;
+        Ok(())
+    }
+}
+
+/// Lists all `MeshVIP` CRs in `namespace`, reconciles each into `cp`, and patches `meshvips/status`.
+pub fn reconcile_meshvips_from_client(
+    client: &InClusterCurlClient,
+    cp: &mut MeshControlPlane,
+    namespace: &str,
+) -> Result<Vec<(String, MeshVipStatus)>, MeshError> {
+    let items = client.list_meshvips(namespace)?;
+    let mut results = Vec::with_capacity(items.len());
+    for resource in items {
+        let name = resource.metadata.name.clone();
+        let ns = resource
+            .metadata
+            .namespace
+            .clone()
+            .unwrap_or_else(|| namespace.to_string());
+        let status = reconcile_mesh_vip(cp, &resource)?;
+        client.patch_meshvip_status(&ns, &name, &status)?;
+        results.push((name, status));
+    }
+    Ok(results)
 }
 
 /// Fetches the desired `Mesh` CR from `client`, reconciles it into `cp`, and patches `meshes/status`.

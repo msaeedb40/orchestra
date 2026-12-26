@@ -52,7 +52,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     orchestra_storage::run_migrations(&db).await?;
 
-    let client = DockerClient::connect()?;
+    let client = match DockerClient::connect() {
+        Ok(c) => c,
+        Err(e) => {
+            warn!(
+                error = %e,
+                "Docker socket unavailable; starting in containerd/mesh-only mode (Docker-backed cluster operations disabled)"
+            );
+            DockerClient::connect_lazy()?
+        }
+    };
     let runtime = DockerRuntimeProvider::new(client);
     let state = DaemonState::new(db, runtime);
     let grpc = GrpcServer::new(state.clone());

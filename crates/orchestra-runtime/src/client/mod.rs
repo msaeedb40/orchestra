@@ -20,6 +20,18 @@ impl DockerClient {
         })
     }
 
+    /// Creates a lazy Docker client handle for environments without a local
+    /// Docker socket (such as in-cluster containerd/mesh-only deployments).
+    /// Actual Docker API calls will fail until a daemon is reachable.
+    pub fn connect_lazy() -> Result<Self, RuntimeError> {
+        let docker =
+            Docker::connect_with_http("http://127.0.0.1:2375", 120, bollard::API_DEFAULT_VERSION)
+                .map_err(|e| RuntimeError::Connection(e.to_string()))?;
+        Ok(Self {
+            inner: Arc::new(docker),
+        })
+    }
+
     /// Returns a reference to the underlying Bollard client.
     pub fn inner(&self) -> &Docker {
         &self.inner

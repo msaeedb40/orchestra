@@ -5,7 +5,7 @@ use orchestra_mesh::agent::{MeshAgent, MeshAgentConfig};
 use orchestra_mesh::control_plane::MeshControlPlane;
 use orchestra_mesh::crd::{
     InClusterConfig, InClusterCurlClient, load_mesh_from_json_file, reconcile_from_client,
-    reconcile_mesh_resource,
+    reconcile_mesh_resource, reconcile_meshvips_from_client,
 };
 use orchestra_mesh::observability::{MeshMetrics, emit_audit_event, serve_metrics};
 use orchestra_mesh::provider_adapters::linux::capabilities::preflight_wireguard;
@@ -180,6 +180,26 @@ async fn main() {
                         Err(e) => {
                             metrics.record_reconcile_error();
                             warn!(namespace = %namespace, error = %e, "In-cluster Mesh CR reconciliation failed");
+                        }
+                    }
+
+                    match reconcile_meshvips_from_client(client, &mut control_plane, namespace) {
+                        Ok(results) => {
+                            for (vip_name, vip_status) in results {
+                                emit_audit_event("reconcile_meshvip", &format!("{namespace}/{vip_name}"), "ok");
+                                info!(
+                                    meshvip = %vip_name,
+                                    namespace = %namespace,
+                                    allocated = vip_status.allocated_count,
+                                    total = vip_status.total_addresses,
+                                    bgp_advertised = vip_status.bgp_advertised,
+                                    wireguard_enabled = vip_status.wireguard_enabled,
+                                    "Reconciled MeshVIP CR and patched status"
+                                );
+                            }
+                        }
+                        Err(e) => {
+                            warn!(namespace = %namespace, error = %e, "In-cluster MeshVIP CR reconciliation failed");
                         }
                     }
                 } else {
