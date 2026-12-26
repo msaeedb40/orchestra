@@ -25,15 +25,27 @@ Management Kubernetes Cluster
 ## Install
 
 ```bash
-# From the repo
+# Option 1: Install from published Helm repo (no repo clone required)
+helm repo add orchestra https://msaeedb40.github.io/orchestra/
+helm repo update
+helm upgrade --install orchestra orchestra/orchestra \
+  -n orchestra-system --create-namespace
+
+# Option 2: Install from a GitHub Release chart package (no repo clone required)
+helm upgrade --install orchestra \
+  https://github.com/msaeedb40/orchestra/releases/download/<tag>/orchestra-1.2.1.tgz \
+  -n orchestra-system --create-namespace \
+  -f https://github.com/msaeedb40/orchestra/releases/download/<tag>/mesh-values.yaml
+
+# Option 3: From a local clone
 cd deployments/kubernetes/orchestra
 
-# Default install (Docker socket mode, 10Gi PVC)
+# Default install (Docker + containerd socket mounts, 10Gi PVC)
 helm install orchestra . -n orchestra --create-namespace
 
 # Custom values
 helm install orchestra . -n orchestra --create-namespace \
-  --set image.tag=0.1.0 \
+  --set image.tag=1.1 \
   --set daemon.logLevel="debug" \
   --set persistence.size=20Gi
 ```
@@ -65,6 +77,16 @@ persistence:
   enabled: true        # Disable for ephemeral/CI use
   storageClass: ""     # Uses cluster default if empty (or bind a static PV with nodeAffinity)
   size: 10Gi
+```
+
+### containerd Socket Mount
+
+By default, Orchestra mounts the host `containerd` socket as a `hostPath` (`type: Socket`) volume into both `orchestrad` and `orchestra-mesh-agent`, and exports `CONTAINERD_SOCKET`:
+
+```yaml
+containerd:
+  enabled: true
+  socketPath: "/var/containerd/containerd.sock"
 ```
 
 ### eBPF Host Mounts
@@ -145,15 +167,54 @@ helm upgrade --install orchestra ./deployments/kubernetes/orchestra \
   --set mesh.agent.clusterName=mycluster0 \
   --set mesh.agent.cni=cilium
 
-# 4. Apply your Mesh CRD manifest (canonical mesh.orchestra.io/v1alpha1)
+# 4. Apply your Mesh and MeshVIP CRD manifests (canonical mesh.orchestra.io/v1alpha1)
 kubectl apply -f ./mymesh.yaml
+kubectl apply -f ./mymeshvip.yaml
 
-# 5. Inspect live Mesh status and CLI controls
+# 5. Inspect live Mesh / MeshVIP status and CLI controls
 kubectl get mesh orchestra-mesh -n orchestra-system -o yaml
+kubectl get meshvip orchestra-mesh-vip -n orchestra-system -o yaml
 orchestra mesh status
 orchestra mesh routes list
 orchestra mesh connectivity status
 orchestra mesh leave cluster-b   # hidden aliases: deJoin, dejoin
+```
+
+### Cross-Cluster VIP Address Pool (`MeshVIP` CRD)
+
+The chart ships `crds/meshvip.yaml` (`meshvips.mesh.orchestra.io/v1alpha1`, short name `mvip`) to pool IPv4 VIP addresses (CIDR blocks or `start-end` ranges) for services in `orchestra-system` shared between clusters, with BGP and WireGuard enabled by default:
+
+```yaml
+apiVersion: mesh.orchestra.io/v1alpha1
+kind: MeshVIP
+metadata:
+  name: orchestra-mesh-vip
+  namespace: orchestra-system
+spec:
+  enabled: true
+  autoAssign: true
+  serviceNamespace: orchestra-system
+  addresses:
+    - 172.24.0.200-172.24.0.250
+    - 10.200.0.0/24
+  clusters:
+    - mycluster0
+    - mycluster1
+  services:
+    - name: mycluster0-api
+      namespace: orchestra-system
+      cluster: mycluster0
+      preferredIP: 172.24.0.200
+  advertisement:
+    bgp:
+      enabled: true
+      localASN: 64512
+      peerASN: 64513
+      port: 179
+    wireguard:
+      enabled: true
+      tunnelInterface: orch-net0
+      port: 51820
 ```
 
 ### Optional Community Mesh (`community_mesh`)
@@ -228,10 +289,19 @@ helm upgrade --install orchestra ./deployments/kubernetes/orchestra \
 | `image.tag` | `"latest"` (`"1.1"` in `mesh-values.yaml`) | `orchestra-daemon` image tag |
 | `docker.mode` | `"socket"` | Docker connection mode (`socket` or `tcp`) |
 | `docker.tcpHost` | `""` | Remote Docker host (when `docker.mode=tcp`) |
+| `containerd.enabled` | `true` | Mount host `containerd` socket as a `Socket` volume |
+| `containerd.socketPath` | `"/var/containerd/containerd.sock"` | Host path and mount path for `containerd.sock` |
 | `ebpf.enabled` | `true` | Mount `/sys/fs/bpf` and `/lib/modules` |
 | `mesh.spec.enabled` | `true` | Enable Orchestra Mesh |
+| `mesh.spec.transport.enabled` | `true` | Enable WireGuard tunnel transport |
 | `mesh.spec.transport.wireguardPort` | `51820` | WireGuard UDP listen port |
 | `mesh.spec.transport.tunnelInterface` | `"orch-wg0"` (`"orch-net0"` in `mesh-values.yaml`) | Orchestra-owned WireGuard interface |
+| `mesh.spec.routing.bgp.enabled` | `true` | Enable native Orchestra BGP peering and route exchange |
+| `mesh.spec.routing.bgp.localASN` | `64512` | Local BGP AS number |
+| `mesh.spec.routing.bgp.peerASN` | `64513` | Remote peer BGP AS number |
+| `mesh.spec.routing.bgp.port` | `179` | BGP TCP port |
+| `mesh.vip.enabled` | `true` | Enable `MeshVIP` cross-cluster VIP pooling |
+| `mesh.vip.namespace` | `"orchestra-system"` | Default namespace for `MeshVIP` services |
 | `mesh.spec.security.trustDomain` | `"mesh.local"` | Mesh trust and DNS domain |
 | `mesh.agent.enabled` | `true` | Deploy `orchestra-mesh-agent` DaemonSet |
 | `mesh.agent.clusterName` | `""` | Local cluster name (any name) |

@@ -10,6 +10,8 @@ use crate::load_balancing::LoadBalancer;
 use crate::policy::PolicyManager;
 use crate::reconciliation::{MeshReconciler, ReconciliationReport};
 use crate::routing::MeshRoute;
+use crate::routing::bgpd::fsm::BgpEvent;
+use crate::routing::bgpd::messages::{BgpMessage, BgpUpdate};
 use crate::service_discovery::{GlobalService, MeshEndpoint, ServiceDiscovery};
 use crate::trust::TrustManager;
 use crate::tunnel::TunnelManager;
@@ -132,6 +134,51 @@ impl MeshControlPlane {
             self.tunnels
                 .establish_tunnel(&name, &peer.name, peer.gateway_ip, peer.gateway_port);
             self.connectivity.mark_connected(&name, &peer.name, 1);
+            // Register BGP peering session for the remote cluster over WireGuard.
+            let peer_asn = self.dataplane.routing.bgpd.local_asn.saturating_add(1);
+            if !self.dataplane.routing.bgpd.peers.contains_key(&peer.name) {
+                self.dataplane.routing.bgpd.add_peer(
+                    &peer.name,
+                    peer_asn,
+                    peer.gateway_ip,
+                    "orch-wg0",
+                    None,
+                    vec![peer.pod_cidr],
+                );
+                let _ = self
+                    .dataplane
+                    .routing
+                    .bgpd
+                    .apply_event(&peer.name, BgpEvent::Start);
+                let _ = self
+                    .dataplane
+                    .routing
+                    .bgpd
+                    .apply_event(&peer.name, BgpEvent::TcpConnected);
+                let _ = self.dataplane.routing.bgpd.handle_message(
+                    &peer.name,
+                    BgpMessage::Open {
+                        asn: peer_asn,
+                        router_id: peer.gateway_ip,
+                        hold_time_secs: 90,
+                        auth_token: None,
+                    },
+                );
+                let _ = self
+                    .dataplane
+                    .routing
+                    .bgpd
+                    .handle_message(&peer.name, BgpMessage::Keepalive);
+                let _ = self.dataplane.routing.bgpd.handle_message(
+                    &peer.name,
+                    BgpMessage::Update(BgpUpdate {
+                        advertised: vec![peer.pod_cidr],
+                        next_hop: Some(peer.gateway_ip),
+                        tunnel_interface: Some("orch-wg0".to_string()),
+                        ..Default::default()
+                    }),
+                );
+            }
             self.dataplane.routing.add_route(MeshRoute {
                 source_cluster: name.clone(),
                 target_cluster: peer.name.clone(),
@@ -162,6 +209,7 @@ impl MeshControlPlane {
         self.discovery.remove_cluster_services(cluster_name);
         self.tunnels.remove_cluster_tunnels(cluster_name);
         self.connectivity.remove_cluster(cluster_name);
+        self.dataplane.routing.bgpd.remove_peer(cluster_name);
         self.dataplane.routing.remove_cluster_routes(cluster_name);
         self.reconcile();
         info!(cluster = %cluster_name, "Cluster removed from Orchestra Mesh");

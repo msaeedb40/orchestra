@@ -9,17 +9,37 @@
 image:
   tag: "1.1"
 
+containerd:
+  enabled: true
+  socketPath: "/var/containerd/containerd.sock"
+
 mesh:
   spec:
     enabled: true
     transport:
+      enabled: true
       type: WireGuard
       wireguardPort: 51820
       tunnelInterface: "orch-net0"
+    routing:
+      mode: FullMesh
+      localPreference: true
+      automaticRouteDiscovery: true
+      bgp:
+        enabled: true
+        localASN: 64512
+        peerASN: 64513
+        port: 179
     security:
       trustDomain: "mesh.local"
       mutualTLS: true
       encryption: true
+  vip:
+    enabled: true
+    namespace: "orchestra-system"
+    autoAssign: true
+    bgpAdvertise: true
+    wireguardEnabled: true
   agent:
     enabled: true
     # Override per cluster: any cluster name

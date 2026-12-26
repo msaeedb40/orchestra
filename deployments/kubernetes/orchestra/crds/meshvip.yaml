@@ -1,0 +1,190 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: meshvips.mesh.orchestra.io
+spec:
+  group: mesh.orchestra.io
+  scope: Namespaced
+  names:
+    plural: meshvips
+    singular: meshvip
+    kind: MeshVIP
+    shortNames:
+      - mvip
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Enabled
+          type: boolean
+          jsonPath: .spec.enabled
+        - name: ServiceNS
+          type: string
+          jsonPath: .spec.serviceNamespace
+        - name: BGP
+          type: boolean
+          jsonPath: .spec.advertisement.bgp.enabled
+        - name: WireGuard
+          type: boolean
+          jsonPath: .spec.advertisement.wireguard.enabled
+        - name: Allocated
+          type: integer
+          jsonPath: .status.allocatedCount
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required:
+                - enabled
+                - addresses
+              properties:
+                enabled:
+                  type: boolean
+                  default: true
+                autoAssign:
+                  type: boolean
+                  default: true
+                serviceNamespace:
+                  type: string
+                  default: orchestra-system
+                addresses:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+                  description: IPv4 CIDR blocks (e.g. 10.200.0.0/24) or ranges (e.g. 172.24.0.200-172.24.0.250).
+                clusters:
+                  type: array
+                  items:
+                    type: string
+                  description: Participating mesh cluster names sharing this VIP pool.
+                services:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                      - name
+                    properties:
+                      name:
+                        type: string
+                      namespace:
+                        type: string
+                        default: orchestra-system
+                      cluster:
+                        type: string
+                      preferredIP:
+                        type: string
+                      ports:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                            - port
+                          properties:
+                            name:
+                              type: string
+                            port:
+                              type: integer
+                              minimum: 1
+                              maximum: 65535
+                            targetPort:
+                              type: integer
+                              minimum: 1
+                              maximum: 65535
+                            protocol:
+                              type: string
+                              enum:
+                                - TCP
+                                - UDP
+                              default: TCP
+                advertisement:
+                  type: object
+                  properties:
+                    bgp:
+                      type: object
+                      properties:
+                        enabled:
+                          type: boolean
+                          default: true
+                        localASN:
+                          type: integer
+                          minimum: 1
+                          maximum: 4294967295
+                          default: 64512
+                        peerASN:
+                          type: integer
+                          minimum: 1
+                          maximum: 4294967295
+                          default: 64513
+                        port:
+                          type: integer
+                          minimum: 1
+                          maximum: 65535
+                          default: 179
+                        communities:
+                          type: array
+                          items:
+                            type: string
+                    wireguard:
+                      type: object
+                      properties:
+                        enabled:
+                          type: boolean
+                          default: true
+                        tunnelInterface:
+                          type: string
+                          default: orch-net0
+                        port:
+                          type: integer
+                          minimum: 1
+                          maximum: 65535
+                          default: 51820
+            status:
+              type: object
+              properties:
+                allocatedCount:
+                  type: integer
+                totalAddresses:
+                  type: integer
+                availableAddresses:
+                  type: integer
+                bgpAdvertised:
+                  type: boolean
+                wireguardEnabled:
+                  type: boolean
+                allocatedAddresses:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      service:
+                        type: string
+                      namespace:
+                        type: string
+                      cluster:
+                        type: string
+                      address:
+                        type: string
+                      pool:
+                        type: string
+                conditions:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                      status:
+                        type: string
+                      reason:
+                        type: string
+                      message:
+                        type: string

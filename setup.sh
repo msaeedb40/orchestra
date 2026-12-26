@@ -57,6 +57,7 @@ DO_INSTALL_CNI=0
 DO_EBPF=1
 DO_DAEMON_IMAGE=0
 DO_MESH_IMAGE=0
+DO_NODE_IMAGE=0
 DO_LOAD_IMAGES=0
 CLUSTER_FILTER=""
 DO_UNINSTALL=0
@@ -139,7 +140,9 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         --node-version)
-            NODE_VERSION="$2"
+            NODE_VERSION="${2:?--node-version requires a value (1.37.1, 1.36.6, 1.35.9, or all)}"
+            NODE_VERSION="${NODE_VERSION#v}"
+            DO_NODE_IMAGE=1
             shift 2
             ;;
         --debug)
@@ -180,6 +183,22 @@ detect_docker() {
     fi
 }
 detect_docker
+
+build_node_image() {
+    if [ -z "${DOCKER_HOST:-}" ] || ! command -v docker &>/dev/null; then
+        warn "Docker is not available; skipping node image build for '${NODE_VERSION}'."
+        return 0
+    fi
+    if [[ "${NODE_VERSION}" == "all" ]]; then
+        info "Building all node container images..."
+        "${ROOT_DIR}/scripts/build-node-images.sh" all
+    elif [[ $DO_NODE_IMAGE -eq 1 ]] || ! docker image inspect "orchestra-node:${NODE_VERSION}" &>/dev/null; then
+        info "Building node container image orchestra-node:${NODE_VERSION}..."
+        "${ROOT_DIR}/scripts/build-node-images.sh" "${NODE_VERSION}"
+    else
+        info "Node image orchestra-node:${NODE_VERSION} already present in Docker."
+    fi
+}
 
 build_daemon_image() {
     if [[ $DO_DAEMON_IMAGE -eq 1 ]]; then
@@ -279,20 +298,18 @@ if [[ $DO_BUILD -eq 1 ]]; then
     fi
 
     # Check if node image needs to be built
-
     if [ -n "${DOCKER_HOST:-}" ] && command -v docker &>/dev/null; then
-        if ! docker image inspect "orchestra-node:${NODE_VERSION}" &>/dev/null; then
-            info "Building node container image orchestra-node:${NODE_VERSION}..."
-            "${ROOT_DIR}/scripts/build-node-images.sh" "${NODE_VERSION}"
-        else
-            info "Node image orchestra-node:${NODE_VERSION} already present in Docker."
-        fi
-
+        build_node_image
         build_daemon_image
         build_mesh_image
     fi
 
     success "Build completed successfully."
+fi
+
+# Allow standalone `./setup.sh --node-version <ver|all>` without requiring --build
+if [[ $DO_BUILD -eq 0 && $DO_NODE_IMAGE -eq 1 ]]; then
+    build_node_image
 fi
 
 # Allow standalone `./setup.sh --daemon-image` without requiring --build

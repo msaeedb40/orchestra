@@ -15,7 +15,17 @@ data:
   ORCHESTRA_CLUSTER_NAME: {{ .Values.mesh.agent.clusterName | quote }}
   ORCHESTRA_CNI: {{ $cni | quote }}
   ORCHESTRA_MESH_IFACE: {{ .Values.mesh.spec.transport.tunnelInterface | default "orch-wg0" | quote }}
+  ORCHESTRA_MESH_WIREGUARD_ENABLED: {{ ne .Values.mesh.spec.transport.enabled false | quote }}
   ORCHESTRA_MESH_WIREGUARD_PORT: {{ .Values.mesh.spec.transport.wireguardPort | quote }}
+  ORCHESTRA_MESH_BGP_ENABLED: {{ ((.Values.mesh.spec.routing).bgp).enabled | default false | quote }}
+  ORCHESTRA_MESH_BGP_LOCAL_ASN: {{ ((.Values.mesh.spec.routing).bgp).localASN | default 64512 | quote }}
+  ORCHESTRA_MESH_BGP_PEER_ASN: {{ ((.Values.mesh.spec.routing).bgp).peerASN | default 64513 | quote }}
+  ORCHESTRA_MESH_BGP_PORT: {{ ((.Values.mesh.spec.routing).bgp).port | default 179 | quote }}
+  ORCHESTRA_MESH_VIP_ENABLED: {{ (.Values.mesh.vip).enabled | default false | quote }}
+  ORCHESTRA_MESH_VIP_NAMESPACE: {{ (.Values.mesh.vip).namespace | default "orchestra-system" | quote }}
   ORCHESTRA_MESH_TRUST_DOMAIN: {{ .Values.mesh.spec.security.trustDomain | quote }}
   ORCHESTRA_COMMUNITY_MESH_ENABLED: {{ (.Values.community_mesh).enabled | default false | quote }}
+  {{- if (.Values.containerd).enabled }}
+  CONTAINERD_SOCKET: {{ .Values.containerd.socketPath | default "/var/containerd/containerd.sock" | quote }}
+  {{- end }}
 {{- end }}

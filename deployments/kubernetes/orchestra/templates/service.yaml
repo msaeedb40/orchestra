@@ -20,9 +20,15 @@ spec:
       targetPort: metrics
       protocol: TCP
     {{- end }}
-    {{- if .Values.mesh.spec.enabled }}
+    {{- if and .Values.mesh.spec.enabled (ne .Values.mesh.spec.transport.enabled false) }}
     - name: wireguard
       port: {{ .Values.mesh.spec.transport.wireguardPort }}
       targetPort: wireguard
       protocol: UDP
+    {{- end }}
+    {{- if and .Values.mesh.spec.enabled ((.Values.mesh.spec.routing).bgp).enabled }}
+    - name: bgp
+      port: {{ (.Values.mesh.spec.routing).bgp.port | default 179 }}
+      targetPort: bgp
+      protocol: TCP
     {{- end }}

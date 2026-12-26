@@ -99,6 +99,7 @@ cd orchestra
 ./setup.sh --check          # Validate system requirements
 ./setup.sh --deps           # Install system packages (needs sudo)
 ./setup.sh --build          # Build workspace + node images
+./setup.sh --node-version 1.37.1  # Build a specific node image (1.37.1, 1.36.6, 1.35.9, or all)
 ./setup.sh --daemon-image   # Build orchestra-daemon:1.1 from Dockerfile.daemon
 ./setup.sh --mesh-image     # Build orchestra-mesh:1.1 from Dockerfile.mesh
 ./setup.sh --load-images    # Load daemon & mesh images into node containers
@@ -233,10 +234,14 @@ helm upgrade --install orchestra ./deployments/kubernetes/orchestra \
   --set mesh.agent.clusterName=mycluster0 \
   --set mesh.agent.cni=cilium   # or calico
 
-# Apply Mesh CR (reconciled live into meshes/status by the agent)
+# Apply Mesh & MeshVIP CRs (reconciled into meshes/status & cross-cluster VIP pool)
 kubectl apply -f ./mymesh.yaml
+kubectl apply -f ./mymeshvip.yaml
 ```
 
+- **containerd Socket Mount**: Helm mounts `/var/containerd/containerd.sock` (`containerd.enabled: true`) into both `orchestrad` and `orchestra-mesh-agent` and exposes `CONTAINERD_SOCKET`.
+- **BGP & WireGuard Enabled**: Both WireGuard (UDP `51820`) and native Rust BGP (`localASN: 64512`, `peerASN: 64513`, TCP `179`) are enabled by default in Helm values and established on `join_cluster`.
+- **MeshVIP CRD**: `meshvips.mesh.orchestra.io/v1alpha1` (`mvip`) manages shared IPv4 VIP pools (`CIDR` or `start-end` ranges) for `orchestra-system` services across clusters.
 - **Observability**: The agent exposes Prometheus metrics at `:9090/metrics`, health at `:9090/healthz`, and structured audit logs (`orchestra_mesh::audit`).
 - **eBPF & Hook Isolation**: Pins strictly under `/sys/fs/bpf/orchestra/mesh/` and probes XDP/TC hooks before attaching to avoid disturbing Cilium or Calico.
 - **Optional Community Mesh**: Provider-mesh federation (`community_mesh`) is available for existing Cilium Cluster Mesh / Calico multi-cluster domains and is **disabled by default** (`community_mesh.enabled: false`).
@@ -284,9 +289,16 @@ docker compose -f deployments/docker/docker-compose.yml --profile docker-desktop
 ### Helm (management Kubernetes cluster)
 
 ```bash
+# Install from published Helm repo (no repo clone needed)
+helm repo add orchestra https://msaeedb40.github.io/orchestra/
+helm repo update
+helm upgrade --install orchestra orchestra/orchestra \
+  -n orchestra-system --create-namespace
+
+# Or install from a local clone
 helm install orchestra deployments/kubernetes/orchestra/ \
-  -n orchestra --create-namespace
-kubectl -n orchestra port-forward svc/orchestra 50051:50051
+  -n orchestra-system --create-namespace
+kubectl -n orchestra-system port-forward svc/orchestra 50051:50051
 ```
 
 See [Helm Deployment Guide](docs/user-guide/helm-deployment.md) for full configuration.

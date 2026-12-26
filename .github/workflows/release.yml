@@ -63,6 +63,19 @@ jobs:
           tar -czvf "${ARCHIVE_NAME}.tar.gz" "${ARCHIVE_NAME}"
           sha256sum "${ARCHIVE_NAME}.tar.gz" > "${ARCHIVE_NAME}.tar.gz.sha256"
 
+      - name: Setup Helm and package chart
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        uses: azure/setup-helm@v4
+
+      - name: Package Helm chart
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: |
+          helm lint deployments/kubernetes/orchestra -f deployments/kubernetes/mesh-values.yaml
+          mkdir -p dist-helm
+          helm package deployments/kubernetes/orchestra --destination dist-helm
+          cp deployments/kubernetes/mesh-values.yaml dist-helm/mesh-values.yaml
+          sha256sum dist-helm/*.tgz > dist-helm/orchestra-chart.tgz.sha256
+
       - name: Upload Release Assets
         uses: softprops/action-gh-release@v2
         with:
@@ -70,6 +83,20 @@ jobs:
           files: |
             orchestra-*.tar.gz
             orchestra-*.tar.gz.sha256
+            dist-helm/*.tgz
+            dist-helm/*.sha256
+            dist-helm/mesh-values.yaml
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
+      
+      - name: Orchestra installation setup
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: |
+          mkdir -p "${HOME}/.local/bin"
+          install -m 755 "target/${{ matrix.target }}/release/orchestra" "${HOME}/.local/bin/orchestra"
+          install -m 755 "target/${{ matrix.target }}/release/orchestrad" "${HOME}/.local/bin/orchestrad"
+          install -m 755 "target/${{ matrix.target }}/release/orchestra-mesh" "${HOME}/.local/bin/orchestra-mesh"
+          echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
+          "${HOME}/.local/bin/orchestra" --version
+          chmod +x setup.sh scripts/install.sh
+          ./setup.sh --check || true

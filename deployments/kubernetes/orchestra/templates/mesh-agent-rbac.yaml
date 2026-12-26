@@ -23,10 +23,10 @@ rules:
     resources: ["endpointslices"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["mesh.orchestra.io"]
-    resources: ["meshes"]
+    resources: ["meshes", "meshvips"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["mesh.orchestra.io"]
-    resources: ["meshes/status"]
+    resources: ["meshes/status", "meshvips/status"]
     verbs: ["get", "patch", "update"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

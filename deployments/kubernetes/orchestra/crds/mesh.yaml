@@ -44,6 +44,9 @@ spec:
                 transport:
                   type: object
                   properties:
+                    enabled:
+                      type: boolean
+                      default: true
                     type:
                       type: string
                       enum:
@@ -152,6 +155,27 @@ spec:
                     automaticRouteDiscovery:
                       type: boolean
                       default: true
+                    bgp:
+                      type: object
+                      properties:
+                        enabled:
+                          type: boolean
+                          default: true
+                        localASN:
+                          type: integer
+                          minimum: 1
+                          maximum: 4294967295
+                          default: 64512
+                        peerASN:
+                          type: integer
+                          minimum: 1
+                          maximum: 4294967295
+                          default: 64513
+                        port:
+                          type: integer
+                          minimum: 1
+                          maximum: 65535
+                          default: 179
                 serviceDiscovery:
                   type: object
                   properties:

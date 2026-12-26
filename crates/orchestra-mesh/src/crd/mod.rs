@@ -2,8 +2,14 @@
 //! and desired-state reconciliation into [`MeshControlPlane`].
 
 pub mod k8s;
+pub mod meshvip;
 
 pub use k8s::{InClusterCurlClient, MeshCrdClient, MeshList, reconcile_from_client};
+pub use meshvip::{
+    MESH_VIP_API_VERSION, MESH_VIP_CRD_GROUP, MESH_VIP_CRD_PLURAL, MESH_VIP_CRD_VERSION,
+    MESH_VIP_KIND, MeshVipAllocation, MeshVipResource, MeshVipSpec, MeshVipStatus,
+    reconcile_mesh_vip,
+};
 
 use crate::control_plane::MeshControlPlane;
 use crate::error::MeshError;

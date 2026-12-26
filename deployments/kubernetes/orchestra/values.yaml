@@ -57,6 +57,11 @@ docker:
   tlsVerify: false
   tlsSecretName: ""
 
+# containerd runtime socket mounted into Orchestra pods
+containerd:
+  enabled: true
+  socketPath: "/var/containerd/containerd.sock"
+
 # eBPF host filesystem mounts
 ebpf:
   enabled: true
@@ -69,13 +74,33 @@ mesh:
   spec:
     enabled: true
     transport:
+      enabled: true
       type: WireGuard
       wireguardPort: 51820
       tunnelInterface: "orch-wg0"
+    routing:
+      mode: FullMesh
+      localPreference: true
+      automaticRouteDiscovery: true
+      bgp:
+        enabled: true
+        localASN: 64512
+        peerASN: 64513
+        port: 179
     security:
       trustDomain: "mesh.local"
       mutualTLS: true
       encryption: true
+  # Cross-cluster VIP address pool (MeshVIP CRD: meshvips.mesh.orchestra.io/v1alpha1)
+  vip:
+    enabled: true
+    namespace: "orchestra-system"
+    addresses: []
+      # - "172.24.0.200-172.24.0.250"
+      # - "10.200.0.0/24"
+    autoAssign: true
+    bgpAdvertise: true
+    wireguardEnabled: true
   # Optional cluster entries matching Mesh.spec.clusters[] canonical schema
   clusters: []
     # - name: "cluster-a"

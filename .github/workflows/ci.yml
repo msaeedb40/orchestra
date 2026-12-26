@@ -94,3 +94,15 @@ jobs:
             echo "Expected invalid CNI to fail Helm validation" >&2
             exit 1
           fi
+
+      - name: Verify containerd, MeshVIP, BGP, and WireGuard Rendering
+        run: |
+          RENDERED=$(helm template orchestra deployments/kubernetes/orchestra \
+            -f deployments/kubernetes/orchestra/ci/test-values.yaml)
+          echo "$RENDERED" | grep -q "/var/containerd/containerd.sock"
+          echo "$RENDERED" | grep -q "name: wireguard"
+          echo "$RENDERED" | grep -q "name: bgp"
+          echo "$RENDERED" | grep -q 'ORCHESTRA_MESH_BGP_ENABLED: "true"'
+          echo "$RENDERED" | grep -q 'ORCHESTRA_MESH_WIREGUARD_ENABLED: "true"'
+          echo "$RENDERED" | grep -q 'ORCHESTRA_MESH_VIP_ENABLED: "true"'
+          echo "$RENDERED" | grep -q '"meshvips"'

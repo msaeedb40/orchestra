@@ -15,6 +15,10 @@ docker:
   mode: socket
   socketPath: "/var/run/docker.sock"
 
+containerd:
+  enabled: true
+  socketPath: "/var/containerd/containerd.sock"
+
 ebpf:
   enabled: true
 
@@ -22,13 +26,31 @@ mesh:
   spec:
     enabled: true
     transport:
+      enabled: true
       type: WireGuard
       wireguardPort: 51820
       tunnelInterface: "orch-net0"
+    routing:
+      mode: FullMesh
+      localPreference: true
+      automaticRouteDiscovery: true
+      bgp:
+        enabled: true
+        localASN: 64512
+        peerASN: 64513
+        port: 179
     security:
       trustDomain: "mesh.local"
       mutualTLS: true
       encryption: true
+  vip:
+    enabled: true
+    namespace: "orchestra-system"
+    addresses:
+      - "172.24.0.200-172.24.0.210"
+    autoAssign: true
+    bgpAdvertise: true
+    wireguardEnabled: true
   agent:
     enabled: true
     clusterName: "mycluster1"

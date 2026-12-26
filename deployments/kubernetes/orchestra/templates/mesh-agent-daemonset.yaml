@@ -37,18 +37,36 @@ spec:
             - configMapRef:
                 name: {{ include "orchestra.fullname" . }}-mesh-agent
           ports:
+            {{- if ne .Values.mesh.spec.transport.enabled false }}
             - name: wireguard
               containerPort: {{ .Values.mesh.spec.transport.wireguardPort }}
               hostPort: {{ .Values.mesh.spec.transport.wireguardPort }}
               protocol: UDP
+            {{- end }}
+            {{- if ((.Values.mesh.spec.routing).bgp).enabled }}
+            - name: bgp
+              containerPort: {{ (.Values.mesh.spec.routing).bgp.port | default 179 }}
+              hostPort: {{ (.Values.mesh.spec.routing).bgp.port | default 179 }}
+              protocol: TCP
+            {{- end }}
           resources:
             {{- toYaml .Values.mesh.agent.resources | nindent 12 }}
           volumeMounts:
+            {{- if (.Values.containerd).enabled }}
+            - name: containerd-socket
+              mountPath: {{ .Values.containerd.socketPath | default "/var/containerd/containerd.sock" }}
+            {{- end }}
             {{- if .Values.ebpf.enabled }}
             - name: bpf-fs
               mountPath: {{ .Values.ebpf.bpfFsPath }}
             {{- end }}
       volumes:
+        {{- if (.Values.containerd).enabled }}
+        - name: containerd-socket
+          hostPath:
+            path: {{ .Values.containerd.socketPath | default "/var/containerd/containerd.sock" }}
+            type: Socket
+        {{- end }}
         {{- if .Values.ebpf.enabled }}
         - name: bpf-fs
           hostPath:

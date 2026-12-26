@@ -57,10 +57,15 @@ spec:
               containerPort: 9090
               protocol: TCP
             {{- end }}
-            {{- if .Values.mesh.spec.enabled }}
+            {{- if and .Values.mesh.spec.enabled (ne .Values.mesh.spec.transport.enabled false) }}
             - name: wireguard
               containerPort: {{ .Values.mesh.spec.transport.wireguardPort }}
               protocol: UDP
+            {{- end }}
+            {{- if and .Values.mesh.spec.enabled ((.Values.mesh.spec.routing).bgp).enabled }}
+            - name: bgp
+              containerPort: {{ (.Values.mesh.spec.routing).bgp.port | default 179 }}
+              protocol: TCP
             {{- end }}
           livenessProbe:
             {{- toYaml .Values.livenessProbe | nindent 12 }}
@@ -74,6 +79,10 @@ spec:
             {{- if eq .Values.docker.mode "socket" }}
             - name: docker-socket
               mountPath: {{ .Values.docker.socketPath }}
+            {{- end }}
+            {{- if (.Values.containerd).enabled }}
+            - name: containerd-socket
+              mountPath: {{ .Values.containerd.socketPath | default "/var/containerd/containerd.sock" }}
             {{- end }}
             {{- if .Values.ebpf.enabled }}
             - name: bpf-fs
@@ -99,6 +108,12 @@ spec:
         - name: docker-socket
           hostPath:
             path: {{ .Values.docker.socketPath }}
+            type: Socket
+        {{- end }}
+        {{- if (.Values.containerd).enabled }}
+        - name: containerd-socket
+          hostPath:
+            path: {{ .Values.containerd.socketPath | default "/var/containerd/containerd.sock" }}
             type: Socket
         {{- end }}
         {{- if .Values.ebpf.enabled }}
