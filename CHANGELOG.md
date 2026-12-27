@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.3] - 2026-12-27 (patch update)
+
+**Full Changelog**: https://github.com/msaeedb40/orchestra/compare/v1.2.2...v1.2.3
+
+### issues
+- Wrong `containerd` socket path (`/var/containerd/containerd.sock` instead of `/run/containerd/containerd.sock`) and no startup detection in `orchestrad` / `orchestra-mesh` / `setup.sh` / `scripts/preflight.sh`.
+- `orchestrad` exited on startup when deployed in-cluster on `containerd`-only nodes without `/var/run/docker.sock`.
+- `MeshVIP` CRs were not reconciled live by `orchestra-mesh-agent`, `preferredIP` / `localASN` / `peerASN` fields suffered from serde `camelCase` casing mismatches (`preferredIp`, `localAsn`, `peerAsn`), and corresponding Kubernetes `Service`s were not created in `orchestra-system`.
+- `Mesh` and `MeshVIP` CRDs lacked field `description:` metadata for `kubectl explain`.
+- WireGuard interface (`orch-net0`), peer configuration (`wg set ... peer`), routing table `200` routes, and native Rust `bgpd` TCP listener (`:179`) were not wired into the `orchestra-mesh-agent` reconciliation loop.
+- `orchestra-mesh` logs were silent because `tracing-subscriber` was not a direct dependency in `crates/orchestra-mesh/Cargo.toml`.
+
+### Fixed
+- **containerd Socket Path & Detection (`e47c329`)**: Replaced `/var/containerd/containerd.sock` with `/run/containerd/containerd.sock` across Helm values/templates, CI, docs, and scripts; added startup socket checks in `orchestrad`, `orchestra-mesh`, `setup.sh` (`detect_containerd()`), and `scripts/preflight.sh`.
+- **Lazy Docker Fallback (`8cffc93`)**: Added `DockerClient::connect_lazy()` in `orchestra-runtime` and fallback in `orchestra-daemon` so `orchestrad` runs in `containerd`/mesh-only mode when `--set docker.mode=none` is used.
+- **Live `MeshVIP` Reconciliation & Service Creation (`8cffc93`, `f52d007`)**: Wired `MeshVIP` CR listing and `meshvips/status` patching into `orchestra-mesh-agent`, fixed `preferredIP`/`localASN`/`peerASN` serde rename/alias attributes, added `InClusterCurlClient::ensure_meshvip_service()` to create/patch `ClusterIP` Services with `spec.externalIPs` in `orchestra-system`, and expanded `ClusterRole/orchestra-mesh-agent` RBAC for `services`.
+- **CRD Schema Docs (`b1afd7c`)**: Added `description:` text to every field in `crds/mesh.yaml` and `crds/meshvip.yaml` for `kubectl explain`, and updated `README.md`, `docs/user-guide/helm-deployment.md`, and CI checks.
+- **Live WireGuard Dataplane & Peer Reconciliation (`297d15e`, `b502cc4`)**: Wired `ensure_interface()` (`orch-net0`, UDP `51820`, MTU `1412`), table `200` policy rules/routes (remote Pod CIDRs + remote MeshVIP `/32`s), and `configure_peer()` (with new `endpoint.publicKey` & `endpoint.persistentKeepalive` CRD fields and `ORCHESTRA_PEER_<NAME>_PUBKEY` env fallback) into `orchestra-mesh-agent`.
+- **Native Rust `bgpd` TCP Listener & `/bgp` Endpoint (`b502cc4`)**: Wired `tokio::net::TcpListener` on `0.0.0.0:179` with RFC 4271 keepalive framing, added `BgpStatusSnapshot` / `status_snapshot()` / `summary_line()`, exposed live JSON state at `GET :9090/bgp` (peers, established sessions, `loc_rib`, `rib_out`), and added `NET_BIND_SERVICE` to `mesh.agent.securityContext.capabilities.add` in Helm `values.yaml`.
+- **Release & CI Packaging**: Bumped Helm `Chart.yaml` and `release.yml` default `release_tag` to `v1.2.3`, and added `NET_BIND_SERVICE`, `publicKey`, and `persistentKeepalive` assertions to `.github/workflows/ci.yml`.
+
+
+
+
+
 ## [1.2.2] - 2026-12-26 (patch update)
 
 **Full Changelog**: https://github.com/msaeedb40/orchestra/compare/v1.2.1...v1.2.2
@@ -87,14 +112,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### removed
 - Removed the empty hyphenated placeholder directory `crates/orchestra-mesh/src/community-mesh/` (replaced by `crates/orchestra-mesh/src/community_mesh/`).
 
-
-
-
-
-
-
-
-
+---
 
 ## [1.1.1] - 2026-12-20  (patch - orchestra-mesh to fix errors )
 
@@ -123,13 +141,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `orchestra node exec -it <node> -- sh` (also supporting `- sh` and `sh`) in `orchestra-cli`.
 - Added `scripts/uninstall_orchestra.sh` (supporting `--purge`, `--remove-images`, `-y`/`--yes`) and wired `--uninstall` and `build_mesh_image()` into `setup.sh`.
 
-
-
-
-
-
-
-
+---
 
 
 ## [1.1.0] - 2026-12-18 (minor updates)
@@ -227,12 +239,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 | Release | Date | Compare / Release Link |
 |---------|------|------------------------|
+| `v1.2.3` | 2026-12-27 | [Release `v1.2.3`](https://github.com/msaeedb40/orchestra/releases/tag/v1.2.3) · [Compare `v1.2.2...v1.2.3`](https://github.com/msaeedb40/orchestra/compare/v1.2.2...v1.2.3) |
 | `v1.2.2` | 2026-12-26 | [Release `v1.2.2`](https://github.com/msaeedb40/orchestra/releases/tag/v1.2.2) · [Compare `v1.2.1...v1.2.2`](https://github.com/msaeedb40/orchestra/compare/v1.2.1...v1.2.2) |
 | `v1.2.1` | 2026-12-23 | [Release `v1.2.1`](https://github.com/msaeedb40/orchestra/releases/tag/v1.2.1) · [Compare `v1.1.1...v1.2.1`](https://github.com/msaeedb40/orchestra/compare/v1.1.1...v1.2.1) |
 | `v1.1.1` | 2026-12-20 | [Release `v1.1.1`](https://github.com/msaeedb40/orchestra/releases/tag/v1.1.1) · [Compare `v1.1.0...v1.1.1`](https://github.com/msaeedb40/orchestra/compare/v1.1.0...v1.1.1) |
 | `v1.1.0` | 2026-12-18 | [Release `v1.1.0`](https://github.com/msaeedb40/orchestra/releases/tag/v1.1.0) · [Compare `v0.1.0...v1.1.0`](https://github.com/msaeedb40/orchestra/compare/v0.1.0...v1.1.0) |
 | `v0.1.0` | 2026-11-07 | [Release `v0.1.0`](https://github.com/msaeedb40/orchestra/releases/tag/v0.1.0) · [Commits](https://github.com/msaeedb40/orchestra/commits/v0.1.0) |
 
+[1.2.3]: https://github.com/msaeedb40/orchestra/releases/tag/v1.2.3
 [1.2.2]: https://github.com/msaeedb40/orchestra/releases/tag/v1.2.2
 [1.2.1]: https://github.com/msaeedb40/orchestra/releases/tag/v1.2.1
 [1.1.1]: https://github.com/msaeedb40/orchestra/releases/tag/v1.1.1

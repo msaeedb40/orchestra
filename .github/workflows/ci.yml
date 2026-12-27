@@ -106,6 +106,7 @@ jobs:
           echo "$RENDERED" | grep -q 'ORCHESTRA_MESH_WIREGUARD_ENABLED: "true"'
           echo "$RENDERED" | grep -q 'ORCHESTRA_MESH_VIP_ENABLED: "true"'
           echo "$RENDERED" | grep -q '"meshvips"'
+          echo "$RENDERED" | grep -q "NET_BIND_SERVICE"
           NO_DOCKER=$(helm template orchestra deployments/kubernetes/orchestra \
             -f deployments/kubernetes/orchestra/ci/test-values.yaml \
             --set docker.mode=none \
@@ -113,3 +114,5 @@ jobs:
           ! echo "$NO_DOCKER" | grep -q "name: docker-socket"
           grep -q "description:" deployments/kubernetes/orchestra/crds/mesh.yaml
           grep -q "description:" deployments/kubernetes/orchestra/crds/meshvip.yaml
+          grep -q "publicKey:" deployments/kubernetes/orchestra/crds/mesh.yaml
+          grep -q "persistentKeepalive:" deployments/kubernetes/orchestra/crds/mesh.yaml
