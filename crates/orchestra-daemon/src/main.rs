@@ -7,10 +7,11 @@ use orchestra_api::mesh::mesh_service_server::MeshServiceServer;
 use orchestra_api::network::network_service_server::NetworkServiceServer;
 use orchestra_api::node::node_service_server::NodeServiceServer;
 use orchestra_api::system::system_service_server::SystemServiceServer;
+use orchestra_core::traits::RuntimeProviderKind;
 use orchestra_daemon::reconciliation::run_reconciler;
 use orchestra_daemon::signals::shutdown_signal;
 use orchestra_daemon::{DaemonState, GrpcServer};
-use orchestra_runtime::{DockerClient, DockerRuntimeProvider};
+use orchestra_runtime::{DockerClient, DockerRuntimeProvider, OrchestraRuntime};
 use orchestra_storage::Database;
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -27,6 +28,14 @@ struct Args {
     /// Database file path (defaults to in-memory if empty)
     #[arg(short, long)]
     db_path: Option<PathBuf>,
+
+    /// Container runtime provider: containerd (default) or docker (optional)
+    #[arg(
+        long = "runtime",
+        env = "ORCHESTRA_RUNTIME_PROVIDER",
+        default_value = "containerd"
+    )]
+    runtime_provider: RuntimeProviderKind,
 }
 
 #[tokio::main]
@@ -52,17 +61,32 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     orchestra_storage::run_migrations(&db).await?;
 
-    let client = match DockerClient::connect() {
-        Ok(c) => c,
-        Err(e) => {
-            warn!(
-                error = %e,
-                "Docker socket unavailable; starting in containerd/mesh-only mode (Docker-backed cluster operations disabled)"
+    let runtime = match args.runtime_provider {
+        RuntimeProviderKind::Containerd => {
+            info!(
+                provider = "containerd",
+                socket = %containerd_socket,
+                "Using containerd runtime provider (default)"
             );
-            DockerClient::connect_lazy()?
+            OrchestraRuntime::default_containerd()
+        }
+        RuntimeProviderKind::Docker => {
+            let client = match DockerClient::connect() {
+                Ok(c) => {
+                    info!(provider = "docker", "Using Docker Engine runtime provider");
+                    c
+                }
+                Err(e) => {
+                    warn!(
+                        error = %e,
+                        "Docker socket unavailable; using lazy Docker client"
+                    );
+                    DockerClient::connect_lazy()?
+                }
+            };
+            OrchestraRuntime::Docker(DockerRuntimeProvider::new(client))
         }
     };
-    let runtime = DockerRuntimeProvider::new(client);
     let state = DaemonState::new(db, runtime);
     let grpc = GrpcServer::new(state.clone());
 

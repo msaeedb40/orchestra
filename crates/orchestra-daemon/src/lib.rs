@@ -17,7 +17,7 @@ mod tests {
     use orchestra_api::cluster::{ClusterSpec as ProtoClusterSpec, CreateClusterRequest};
     use orchestra_api::system::PingRequest;
     use orchestra_api::system::system_service_server::SystemService;
-    use orchestra_runtime::{DockerClient, DockerRuntimeProvider};
+    use orchestra_runtime::OrchestraRuntime;
     use orchestra_storage::database::Database;
     use tonic::Request;
 
@@ -26,11 +26,7 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         orchestra_storage::run_migrations(&db).await.unwrap();
 
-        let client = match DockerClient::connect() {
-            Ok(c) => c,
-            Err(_) => return,
-        };
-        let runtime = DockerRuntimeProvider::new(client);
+        let runtime = OrchestraRuntime::default_containerd();
         let state = DaemonState::new(db, runtime);
         let server = GrpcServer::new(state);
 
@@ -43,11 +39,7 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         orchestra_storage::run_migrations(&db).await.unwrap();
 
-        let client = match DockerClient::connect() {
-            Ok(c) => c,
-            Err(_) => return,
-        };
-        let runtime = DockerRuntimeProvider::new(client);
+        let runtime = OrchestraRuntime::default_containerd();
         let state = DaemonState::new(db, runtime);
         let server = GrpcServer::new(state);
 

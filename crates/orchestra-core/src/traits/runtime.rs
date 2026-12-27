@@ -5,7 +5,45 @@ use crate::error::RuntimeError;
 use crate::node::Node;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
+use std::fmt;
 use std::net::Ipv4Addr;
+use std::str::FromStr;
+
+/// Supported container runtime providers for Orchestra.
+///
+/// `containerd` is the default provider; `docker` (Docker Engine) is optional.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RuntimeProviderKind {
+    /// containerd CRI runtime via `/run/containerd/containerd.sock` (default).
+    #[default]
+    Containerd,
+    /// Optional Docker Engine runtime via Bollard.
+    Docker,
+}
+
+impl fmt::Display for RuntimeProviderKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Containerd => write!(f, "containerd"),
+            Self::Docker => write!(f, "docker"),
+        }
+    }
+}
+
+impl FromStr for RuntimeProviderKind {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "containerd" | "cri" => Ok(Self::Containerd),
+            "docker" | "docker-engine" => Ok(Self::Docker),
+            other => Err(format!(
+                "unsupported runtime provider '{other}': expected 'containerd' or 'docker'"
+            )),
+        }
+    }
+}
 
 /// Low-level runtime status information for an inspected node container.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -5,6 +5,7 @@ use orchestra_common::constants::{
     DEFAULT_NODE_IMAGE, DEFAULT_NODE_SUBNET_CIDR, DEFAULT_POD_CIDR, DEFAULT_SERVICE_CIDR,
 };
 use orchestra_core::network::{CniPlugin, NetworkMode, ServiceProxyMode};
+use orchestra_core::traits::RuntimeProviderKind;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -319,7 +320,10 @@ impl Default for EbpfConfigSpec {
 /// Container runtime configuration block.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuntimeConfigSpec {
-    /// Optional custom Docker/containerd Unix socket path.
+    /// Container runtime provider: `containerd` (default) or `docker` (optional).
+    #[serde(default)]
+    pub provider: RuntimeProviderKind,
+    /// Optional custom containerd/Docker Unix socket path.
     pub socket_path: Option<String>,
     /// Image pull policy ("IfNotPresent", "Always", "Never").
     #[serde(default = "default_image_pull_policy")]
@@ -340,6 +344,7 @@ fn default_cgroup_driver() -> String {
 impl Default for RuntimeConfigSpec {
     fn default() -> Self {
         Self {
+            provider: RuntimeProviderKind::Containerd,
             socket_path: None,
             image_pull_policy: default_image_pull_policy(),
             cgroup_driver: default_cgroup_driver(),

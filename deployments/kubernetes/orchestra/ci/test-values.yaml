@@ -11,13 +11,17 @@ daemon:
   dbPath: "/tmp/orchestra-ci.db"
   logLevel: "debug"
 
+runtime:
+  provider: "containerd"
+
 docker:
-  mode: socket
+  mode: "none"
   socketPath: "/var/run/docker.sock"
 
 containerd:
   enabled: true
   socketPath: "/run/containerd/containerd.sock"
+  namespace: "orchestra"
 
 ebpf:
   enabled: true

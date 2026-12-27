@@ -3,7 +3,7 @@
 use orchestra_ebpf::ServiceDataplane;
 use orchestra_mesh::MeshControlPlane;
 use orchestra_observability::{EventCollector, MetricsRegistry};
-use orchestra_runtime::{DockerClient, DockerRuntimeProvider};
+use orchestra_runtime::OrchestraRuntime;
 use orchestra_security::{
     AuditLogger, IsolationChecker, RbacEnforcer, SecurityPolicy, TokenManager,
 };
@@ -15,7 +15,7 @@ use tokio::sync::RwLock;
 #[derive(Clone)]
 pub struct DaemonState {
     pub db: Database,
-    pub runtime: DockerRuntimeProvider,
+    pub runtime: OrchestraRuntime,
     pub dataplane: ServiceDataplane,
     pub mesh: Arc<RwLock<MeshControlPlane>>,
     pub metrics: MetricsRegistry,
@@ -29,10 +29,10 @@ pub struct DaemonState {
 
 impl DaemonState {
     /// Constructs daemon state with default security policies and audit logging.
-    pub fn new(db: Database, runtime: DockerRuntimeProvider) -> Self {
+    pub fn new(db: Database, runtime: impl Into<OrchestraRuntime>) -> Self {
         Self {
             db,
-            runtime,
+            runtime: runtime.into(),
             dataplane: ServiceDataplane::new(),
             mesh: Arc::new(RwLock::new(MeshControlPlane::new())),
             metrics: MetricsRegistry::new(),
@@ -48,7 +48,7 @@ impl DaemonState {
     /// Constructs daemon state with explicit security configuration.
     pub fn with_security(
         db: Database,
-        runtime: DockerRuntimeProvider,
+        runtime: impl Into<OrchestraRuntime>,
         security_policy: SecurityPolicy,
         rbac: RbacEnforcer,
         tokens: TokenManager,
@@ -57,7 +57,7 @@ impl DaemonState {
     ) -> Self {
         Self {
             db,
-            runtime,
+            runtime: runtime.into(),
             dataplane: ServiceDataplane::new(),
             mesh: Arc::new(RwLock::new(MeshControlPlane::new())),
             metrics: MetricsRegistry::new(),
@@ -70,12 +70,11 @@ impl DaemonState {
         }
     }
 
-    /// Creates an in-memory test state.
+    /// Creates an in-memory test state using the default containerd runtime provider.
     pub async fn in_memory() -> Result<Self, Box<dyn std::error::Error>> {
         let db = Database::open_in_memory()?;
         orchestra_storage::run_migrations(&db).await?;
-        let client = DockerClient::connect()?;
-        let runtime = DockerRuntimeProvider::new(client);
+        let runtime = OrchestraRuntime::default_containerd();
         Ok(Self::new(db, runtime))
     }
 }

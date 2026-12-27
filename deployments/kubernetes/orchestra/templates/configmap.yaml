@@ -23,8 +23,10 @@ data:
   ORCHESTRA_CLUSTER_NAME: {{ .Values.mesh.agent.clusterName | quote }}
   ORCHESTRA_CNI: {{ .Values.mesh.agent.cni | quote }}
   ORCHESTRA_MESH_IFACE: {{ .Values.mesh.spec.transport.tunnelInterface | default "orch-wg0" | quote }}
+  ORCHESTRA_RUNTIME_PROVIDER: {{ (.Values.runtime).provider | default "containerd" | quote }}
   {{- if (.Values.containerd).enabled }}
   CONTAINERD_SOCKET: {{ .Values.containerd.socketPath | default "/run/containerd/containerd.sock" | quote }}
+  CONTAINERD_NAMESPACE: {{ .Values.containerd.namespace | default "orchestra" | quote }}
   {{- end }}
 
   {{- if eq .Values.docker.mode "socket" }}

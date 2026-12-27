@@ -46,10 +46,14 @@ daemon:
   dbPath: "/var/lib/orchestra/orchestra.db"
   logLevel: "info,orchestra_daemon=debug,orchestra_runtime=debug"
 
-# How the daemon communicates with the Docker Engine
+# Container runtime provider: "containerd" (default) or "docker" (optional)
+runtime:
+  provider: "containerd"
+
+# Optional Docker Engine settings (used when runtime.provider is "docker")
 docker:
-  # Connection mode: "socket" (bind-mount host socket) or "tcp" (remote daemon)
-  mode: "socket"
+  # Connection mode: "none" (default with containerd), "socket", or "tcp"
+  mode: "none"
   # Host path to Docker socket when mode is "socket"
   socketPath: "/var/run/docker.sock"
   # Remote Docker daemon address when mode is "tcp" (e.g. "tcp://192.168.1.50:2376")
@@ -57,10 +61,11 @@ docker:
   tlsVerify: false
   tlsSecretName: ""
 
-# containerd runtime socket mounted into Orchestra pods
+# containerd runtime socket mounted into Orchestra pods (default runtime)
 containerd:
   enabled: true
   socketPath: "/run/containerd/containerd.sock"
+  namespace: "orchestra"
 
 # eBPF host filesystem mounts
 ebpf:

@@ -9,9 +9,16 @@
 image:
   tag: "1.1"
 
+runtime:
+  provider: "containerd"
+
+docker:
+  mode: "none"
+
 containerd:
   enabled: true
   socketPath: "/run/containerd/containerd.sock"
+  namespace: "orchestra"
 
 mesh:
   spec:

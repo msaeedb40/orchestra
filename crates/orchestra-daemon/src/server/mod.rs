@@ -329,14 +329,13 @@ impl ClusterService for GrpcServer {
         if let Err(e) = self
             .state
             .runtime
-            .network_manager()
             .remove_cluster_network(&cluster.spec.name)
             .await
         {
             tracing::warn!(
                 cluster = %cluster.spec.name,
                 error = %e,
-                "Failed to remove cluster Docker network during cluster delete"
+                "Failed to remove cluster network during cluster delete"
             );
         }
 

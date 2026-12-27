@@ -8,7 +8,7 @@ use orchestra_api::network::network_service_server::NetworkServiceServer;
 use orchestra_api::node::node_service_server::NodeServiceServer;
 use orchestra_api::system::system_service_server::SystemServiceServer;
 use orchestra_daemon::{DaemonState, GrpcServer};
-use orchestra_runtime::{DockerClient, DockerRuntimeProvider};
+use orchestra_runtime::OrchestraRuntime;
 use orchestra_storage::Database;
 use std::net::SocketAddr;
 use tokio::net::TcpListener;
@@ -31,11 +31,7 @@ impl TestServer {
         let addr = listener.local_addr()?;
         drop(listener); // Free the port for tonic
 
-        let client = match DockerClient::connect() {
-            Ok(client) => client,
-            Err(_) => return Err("Docker daemon connection failed".into()),
-        };
-        let runtime = DockerRuntimeProvider::new(client);
+        let runtime = OrchestraRuntime::from_env()?;
         let state = DaemonState::new(db, runtime);
         let grpc = GrpcServer::new(state.clone());
 

@@ -7,5 +7,5 @@ pub mod storage;
 
 pub use controller::{Controller, ReconcileResult};
 pub use network::NetworkProvider;
-pub use runtime::{NodeRuntimeInfo, RuntimeProvider};
+pub use runtime::{NodeRuntimeInfo, RuntimeProvider, RuntimeProviderKind};
 pub use storage::StorageProvider;
