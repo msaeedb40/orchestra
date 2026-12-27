@@ -6,17 +6,56 @@ After=docker.service
 [Service]
 Type=simple
 
-# Auto-detect Docker socket: Docker Desktop first, then standard
-# Override with: systemctl --user edit orchestrad
+# Optional override via: systemctl --user edit orchestrad
 # [Service]
+# Environment=ORCHESTRA_RUNTIME_PROVIDER=docker
 # Environment=DOCKER_HOST=unix:///var/run/docker.sock
-Environment=DOCKER_HOST=unix://%h/.docker/desktop/docker.sock
+#   -- or --
+# Environment=ORCHESTRA_RUNTIME_PROVIDER=containerd
+# Environment=CONTAINERD_SOCKET=/run/containerd/containerd.sock
 Environment=RUST_LOG=info,orchestra_daemon=debug
 
-ExecStartPre=/bin/sh -c 'test -S "$${DOCKER_HOST#unix://}" || export DOCKER_HOST=unix:///var/run/docker.sock'
-ExecStart=%h/.local/bin/orchestrad \
+# Select exactly one runtime/socket without conflict (default: containerd):
+#   1. Explicit ORCHESTRA_RUNTIME_PROVIDER (containerd or docker)
+#   2. containerd socket (/run/containerd/containerd.sock or /var/run/containerd/containerd.sock)
+#   3. Docker Desktop socket (%h/.docker/desktop/docker.sock)
+#   4. Standard Docker socket (/var/run/docker.sock)
+ExecStart=/bin/sh -c '\
+  RUNTIME="$${ORCHESTRA_RUNTIME_PROVIDER:-}"; \
+  if [ -z "$$RUNTIME" ]; then \
+    if [ -S "/run/containerd/containerd.sock" ]; then \
+      RUNTIME="containerd"; \
+      export CONTAINERD_SOCKET="$${CONTAINERD_SOCKET:-/run/containerd/containerd.sock}"; \
+    elif [ -S "/var/run/containerd/containerd.sock" ]; then \
+      RUNTIME="containerd"; \
+      export CONTAINERD_SOCKET="$${CONTAINERD_SOCKET:-/var/run/containerd/containerd.sock}"; \
+    elif [ -S "%h/.docker/desktop/docker.sock" ]; then \
+      RUNTIME="docker"; \
+      export DOCKER_HOST="$${DOCKER_HOST:-unix://%h/.docker/desktop/docker.sock}"; \
+    elif [ -S "/var/run/docker.sock" ]; then \
+      RUNTIME="docker"; \
+      export DOCKER_HOST="$${DOCKER_HOST:-unix:///var/run/docker.sock}"; \
+    else \
+      echo "No containerd or Docker socket found" >&2; \
+      exit 1; \
+    fi; \
+  elif [ "$$RUNTIME" = "containerd" ] && [ -z "$${CONTAINERD_SOCKET:-}" ]; then \
+    if [ -S "/run/containerd/containerd.sock" ]; then \
+      export CONTAINERD_SOCKET="/run/containerd/containerd.sock"; \
+    elif [ -S "/var/run/containerd/containerd.sock" ]; then \
+      export CONTAINERD_SOCKET="/var/run/containerd/containerd.sock"; \
+    fi; \
+  elif [ "$$RUNTIME" = "docker" ] && [ -z "$${DOCKER_HOST:-}" ]; then \
+    if [ -S "%h/.docker/desktop/docker.sock" ]; then \
+      export DOCKER_HOST="unix://%h/.docker/desktop/docker.sock"; \
+    elif [ -S "/var/run/docker.sock" ]; then \
+      export DOCKER_HOST="unix:///var/run/docker.sock"; \
+    fi; \
+  fi; \
+  exec "%h/.local/bin/orchestrad" \
+    --runtime "$$RUNTIME" \
     --listen-addr 127.0.0.1:50051 \
-    --db-path %h/.local/share/orchestra/orchestra.db
+    --db-path "%h/.local/share/orchestra/orchestra.db"'
 
 Restart=always
 RestartSec=5s
