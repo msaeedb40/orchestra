@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.4] - 2026-12-27 (patch update)
+
+**Full Changelog**: https://github.com/msaeedb40/orchestra/compare/v1.2.3...v1.2.4
+
+### issues
+- Orchestra had no selectable runtime provider abstraction defaulting to `containerd` with optional Docker Engine support.
+- `orchestra` ran as a single-replica `Deployment` instead of a per-node `DaemonSet` like `orchestra-mesh-agent`.
+- `orchestra-system` lacked dedicated `mesh-agent`, headless discovery, and per-peer cross-cluster `Service` + `EndpointSlice` manifests for communicating with remote clusters.
+- CI `Lint & Format` failed on `rustfmt` diffs (`eprintln!` wrapping and trailing blank lines) and `clippy::type_complexity` (`-D warnings`) in `orchestra-mesh`.
+- Angular UI (`docs-site`) still referenced `v1.2.1` instead of the latest patch release.
+
+### Fixed
+- **Selectable Runtime Provider (`a340f96`)**: Added `RuntimeProviderKind` (`#[default] Containerd`, `Docker`), `ContainerdRuntimeProvider` (`CONTAINERD_SOCKET` default `/run/containerd/containerd.sock`, `CONTAINERD_NAMESPACE` default `orchestra`), and `OrchestraRuntime` enum (`from_kind`, `from_env`). Wired `--runtime <containerd|docker>` (`ORCHESTRA_RUNTIME_PROVIDER`) into `orchestra-daemon`, `RuntimeConfigSpec`, and Helm defaults (`runtime.provider: "containerd"`, `docker.mode: "none"`).
+- **Orchestra DaemonSet (`30c513c`)**: Converted `templates/deployment.yaml` from `Deployment` to `DaemonSet` (`updateStrategy.type: RollingUpdate`, per-node `hostPath` when `persistence.enabled=true`) and updated `NOTES.txt`.
+- **Cross-Cluster Services & `EndpointSlice`s (`fb08221`)**: Added `orchestra-mesh-agent` (`ClusterIP`), `orchestra-mesh-headless` (`clusterIP: None`, `publishNotReadyAddresses: true`), and per-peer `<peer>-mesh` `Service` + `discovery.k8s.io/v1` `EndpointSlice` templates in `templates/service.yaml` exposing `51820/UDP`, `179/TCP`, and `9090/TCP`.
+- **CI Lint & Format Fixes (`38e00bc`, `30c513c`)**: Fixed `rustfmt` wrapping and trailing blank lines across `orchestra-mesh` and `orchestra-runtime`, and resolved `clippy::type_complexity` with `type CrPeerMeta`.
+- **Angular UI & Release (`b794632`)**: Updated `docs-site/src/app/app.ts` to include BGP, `MeshVIP`, `/run/containerd/containerd.sock`, and `docker.mode=none`; bumped `Chart.yaml`, `release.yml`, and UI version to `v1.2.4`.
+
+
+
+
 ## [1.2.3] - 2026-12-27 (patch update)
 
 **Full Changelog**: https://github.com/msaeedb40/orchestra/compare/v1.2.2...v1.2.3
@@ -239,6 +260,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 | Release | Date | Compare / Release Link |
 |---------|------|------------------------|
+| `v1.2.4` | 2026-12-27 | [Release `v1.2.4`](https://github.com/msaeedb40/orchestra/releases/tag/v1.2.4) · [Compare `v1.2.3...v1.2.4`](https://github.com/msaeedb40/orchestra/compare/v1.2.3...v1.2.4) |
 | `v1.2.3` | 2026-12-27 | [Release `v1.2.3`](https://github.com/msaeedb40/orchestra/releases/tag/v1.2.3) · [Compare `v1.2.2...v1.2.3`](https://github.com/msaeedb40/orchestra/compare/v1.2.2...v1.2.3) |
 | `v1.2.2` | 2026-12-26 | [Release `v1.2.2`](https://github.com/msaeedb40/orchestra/releases/tag/v1.2.2) · [Compare `v1.2.1...v1.2.2`](https://github.com/msaeedb40/orchestra/compare/v1.2.1...v1.2.2) |
 | `v1.2.1` | 2026-12-23 | [Release `v1.2.1`](https://github.com/msaeedb40/orchestra/releases/tag/v1.2.1) · [Compare `v1.1.1...v1.2.1`](https://github.com/msaeedb40/orchestra/compare/v1.1.1...v1.2.1) |
@@ -246,6 +268,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 | `v1.1.0` | 2026-12-18 | [Release `v1.1.0`](https://github.com/msaeedb40/orchestra/releases/tag/v1.1.0) · [Compare `v0.1.0...v1.1.0`](https://github.com/msaeedb40/orchestra/compare/v0.1.0...v1.1.0) |
 | `v0.1.0` | 2026-11-07 | [Release `v0.1.0`](https://github.com/msaeedb40/orchestra/releases/tag/v0.1.0) · [Commits](https://github.com/msaeedb40/orchestra/commits/v0.1.0) |
 
+[1.2.4]: https://github.com/msaeedb40/orchestra/releases/tag/v1.2.4
 [1.2.3]: https://github.com/msaeedb40/orchestra/releases/tag/v1.2.3
 [1.2.2]: https://github.com/msaeedb40/orchestra/releases/tag/v1.2.2
 [1.2.1]: https://github.com/msaeedb40/orchestra/releases/tag/v1.2.1
