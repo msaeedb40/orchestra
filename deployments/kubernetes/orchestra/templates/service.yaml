@@ -32,3 +32,125 @@ spec:
       targetPort: bgp
       protocol: TCP
     {{- end }}
+{{- if and .Values.mesh.spec.enabled .Values.mesh.agent.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "orchestra.fullname" . }}-mesh-agent
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "orchestra.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mesh-agent
+spec:
+  type: {{ ((.Values.service).mesh).type | default "ClusterIP" }}
+  selector:
+    {{- include "orchestra.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: mesh-agent
+  ports:
+    {{- if ne .Values.mesh.spec.transport.enabled false }}
+    - name: wireguard
+      port: {{ .Values.mesh.spec.transport.wireguardPort }}
+      targetPort: wireguard
+      protocol: UDP
+    {{- end }}
+    {{- if ((.Values.mesh.spec.routing).bgp).enabled }}
+    - name: bgp
+      port: {{ (.Values.mesh.spec.routing).bgp.port | default 179 }}
+      targetPort: bgp
+      protocol: TCP
+    {{- end }}
+    - name: metrics
+      port: {{ .Values.service.metricsPort | default 9090 }}
+      targetPort: {{ .Values.service.metricsPort | default 9090 }}
+      protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "orchestra.fullname" . }}-mesh-headless
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "orchestra.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mesh-agent
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    {{- include "orchestra.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: mesh-agent
+  ports:
+    {{- if ne .Values.mesh.spec.transport.enabled false }}
+    - name: wireguard
+      port: {{ .Values.mesh.spec.transport.wireguardPort }}
+      targetPort: wireguard
+      protocol: UDP
+    {{- end }}
+    {{- if ((.Values.mesh.spec.routing).bgp).enabled }}
+    - name: bgp
+      port: {{ (.Values.mesh.spec.routing).bgp.port | default 179 }}
+      targetPort: bgp
+      protocol: TCP
+    {{- end }}
+    - name: metrics
+      port: {{ .Values.service.metricsPort | default 9090 }}
+      targetPort: {{ .Values.service.metricsPort | default 9090 }}
+      protocol: TCP
+{{- end }}
+{{- if .Values.mesh.spec.enabled }}
+{{- $localCluster := .Values.mesh.agent.clusterName | default "" }}
+{{- $bgpEnabled := ((.Values.mesh.spec.routing).bgp).enabled | default false }}
+{{- $bgpPort := ((.Values.mesh.spec.routing).bgp).port | default 179 }}
+{{- range .Values.mesh.clusters }}
+{{- if and .name .endpoint .endpoint.address (ne .name $localCluster) }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .name }}-mesh
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "orchestra.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: mesh-peer
+    mesh.orchestra.io/peer-cluster: {{ .name | quote }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: wireguard
+      port: {{ .endpoint.port | default $.Values.mesh.spec.transport.wireguardPort }}
+      targetPort: {{ .endpoint.port | default $.Values.mesh.spec.transport.wireguardPort }}
+      protocol: UDP
+    {{- if $bgpEnabled }}
+    - name: bgp
+      port: {{ $bgpPort }}
+      targetPort: {{ $bgpPort }}
+      protocol: TCP
+    {{- end }}
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: {{ .name }}-mesh-1
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "orchestra.labels" $ | nindent 4 }}
+    kubernetes.io/service-name: {{ .name }}-mesh
+    mesh.orchestra.io/peer-cluster: {{ .name | quote }}
+addressType: IPv4
+ports:
+  - name: wireguard
+    port: {{ .endpoint.port | default $.Values.mesh.spec.transport.wireguardPort }}
+    protocol: UDP
+  {{- if $bgpEnabled }}
+  - name: bgp
+    port: {{ $bgpPort }}
+    protocol: TCP
+  {{- end }}
+endpoints:
+  - addresses:
+      - {{ .endpoint.address | quote }}
+    conditions:
+      ready: true
+{{- end }}
+{{- end }}
+{{- end }}
