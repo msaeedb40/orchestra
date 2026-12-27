@@ -120,6 +120,15 @@ spec:
                             maximum: 65535
                             default: 51820
                             description: UDP port for the cluster WireGuard endpoint.
+                          publicKey:
+                            type: string
+                            description: Base64 WireGuard public key for this cluster peer (used by wg set peer).
+                          persistentKeepalive:
+                            type: integer
+                            minimum: 0
+                            maximum: 65535
+                            default: 25
+                            description: WireGuard persistent keepalive interval in seconds (recommended 25 for NAT/Internet).
                       networking:
                         type: object
                         description: Non-overlapping Pod and Service CIDRs assigned to the cluster.

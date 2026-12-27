@@ -135,6 +135,7 @@ mesh:
           - ALL
         add:
           - NET_ADMIN
+          - NET_BIND_SERVICE
           - BPF
           - PERFMON
           - IPC_LOCK

@@ -15,6 +15,20 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::IpAddr;
 
+/// Serializable snapshot of live BGP peers, sessions, advertisements, and routing table.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BgpStatusSnapshot {
+    pub enabled: bool,
+    pub local_asn: u32,
+    pub router_id: IpAddr,
+    pub listen_port: u16,
+    pub peer_count: usize,
+    pub established_sessions: usize,
+    pub peers: Vec<BgpPeer>,
+    pub loc_rib: Vec<BgpRouteEntry>,
+    pub rib_out: Vec<BgpRouteEntry>,
+}
+
 /// Configured BGP neighbor/peer representing a remote Orchestra Mesh cluster.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BgpPeer {
@@ -179,6 +193,48 @@ impl BgpDaemon {
         let mut items: Vec<&BgpPeer> = self.peers.values().collect();
         items.sort_by(|a, b| a.cluster_name.cmp(&b.cluster_name));
         items
+    }
+
+    /// Builds a serializable snapshot of BGP daemon state (peers, sessions,
+    /// Loc-RIB routes, and RIB-Out advertisements) for observability and CLI output.
+    pub fn status_snapshot(&self, enabled: bool, listen_port: u16) -> BgpStatusSnapshot {
+        let peers: Vec<BgpPeer> = self.list_peers().into_iter().cloned().collect();
+        let established_sessions = peers
+            .iter()
+            .filter(|p| p.state == BgpState::Established)
+            .count();
+        let loc_rib: Vec<BgpRouteEntry> = self.rib.loc_rib().into_iter().cloned().collect();
+        let rib_out: Vec<BgpRouteEntry> = self.rib.rib_out().into_iter().cloned().collect();
+        BgpStatusSnapshot {
+            enabled,
+            local_asn: self.local_asn,
+            router_id: self.router_id,
+            listen_port,
+            peer_count: peers.len(),
+            established_sessions,
+            peers,
+            loc_rib,
+            rib_out,
+        }
+    }
+
+    /// Formats a concise single-line summary of peers, sessions, advertisements, and routes.
+    pub fn summary_line(&self, listen_port: u16) -> String {
+        let established = self
+            .peers
+            .values()
+            .filter(|p| p.state == BgpState::Established)
+            .count();
+        format!(
+            "asn={} port={} peers={} established={} rib_in={} loc_rib={} rib_out={}",
+            self.local_asn,
+            listen_port,
+            self.peers.len(),
+            established,
+            self.rib.rib_in_len(),
+            self.rib.loc_rib().len(),
+            self.rib.rib_out().len(),
+        )
     }
 
     fn apply_update(&mut self, peer_cluster: &str, update: BgpUpdate) -> Result<(), MeshError> {

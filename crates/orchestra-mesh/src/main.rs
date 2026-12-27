@@ -5,8 +5,8 @@ use orchestra_core::network::CniPlugin;
 use orchestra_mesh::agent::{MeshAgent, MeshAgentConfig};
 use orchestra_mesh::control_plane::MeshControlPlane;
 use orchestra_mesh::crd::{
-    InClusterConfig, InClusterCurlClient, load_mesh_from_json_file, reconcile_from_client,
-    reconcile_mesh_resource, reconcile_meshvips_from_client,
+    InClusterConfig, InClusterCurlClient, MeshCrdClient, load_mesh_from_json_file,
+    reconcile_from_client, reconcile_mesh_resource, reconcile_meshvips_from_client,
 };
 use orchestra_mesh::encryption::WireGuardKeyPair;
 use orchestra_mesh::observability::{MeshMetrics, emit_audit_event, serve_metrics};
@@ -15,8 +15,11 @@ use orchestra_mesh::provider_adapters::linux::routes::{
     ensure_orchestra_rule, replace_orchestra_route,
 };
 use orchestra_mesh::reconciliation::MeshReconciler;
-use orchestra_mesh::tunnel::wireguard::{ensure_interface, recommended_tunnel_mtu};
-use std::net::IpAddr;
+use orchestra_mesh::tunnel::wireguard::{
+    WireGuardPeerSpec, configure_peer, ensure_interface, recommended_tunnel_mtu,
+};
+use std::collections::HashMap;
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use tracing::{info, warn};
@@ -111,6 +114,120 @@ async fn main() {
 
     let mut control_plane = MeshControlPlane::new();
     let mut reconciler = MeshReconciler::new();
+    let bgp_enabled = std::env::var("ORCHESTRA_MESH_BGP_ENABLED")
+        .map(|v| v != "false" && v != "0")
+        .unwrap_or(true);
+    let bgp_local_asn: u32 = std::env::var("ORCHESTRA_MESH_BGP_LOCAL_ASN")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(64512);
+    let bgp_port: u16 = std::env::var("ORCHESTRA_MESH_BGP_PORT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(179);
+    control_plane.dataplane.routing.bgpd.local_asn = bgp_local_asn;
+
+    if bgp_enabled {
+        let bgp_bind = format!("0.0.0.0:{bgp_port}");
+        tokio::spawn(async move {
+            match tokio::net::TcpListener::bind(&bgp_bind).await {
+                Ok(listener) => {
+                    eprintln!(
+                        "[orchestra-mesh] bgpd TCP listener UP on {bgp_bind} (ASN {bgp_local_asn})"
+                    );
+                    loop {
+                        match listener.accept().await {
+                            Ok((mut sock, peer_addr)) => {
+                                eprintln!(
+                                    "[orchestra-mesh] bgpd accepted peer TCP connection from {peer_addr}"
+                                );
+                                tokio::spawn(async move {
+                                    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                                    let mut buf = [0u8; 4096];
+                                    while let Ok(n) = sock.read(&mut buf).await {
+                                        if n == 0 {
+                                            break;
+                                        }
+                                        // Respond with RFC 4271 KEEPALIVE header on valid BGP frames.
+                                        if n >= 19
+                                            && let Ok(hdr) = orchestra_mesh::routing::bgpd::messages::encode_header(
+                                                orchestra_mesh::routing::bgpd::messages::BgpMessageType::Keepalive,
+                                                0,
+                                            )
+                                        {
+                                            let _ = sock.write_all(&hdr).await;
+                                        }
+                                    }
+                                });
+                            }
+                            Err(e) => {
+                                eprintln!("[orchestra-mesh] bgpd accept error on {bgp_bind}: {e}");
+                            }
+                        }
+                    }
+                }
+                Err(e) => {
+                    eprintln!("[orchestra-mesh] bgpd failed to bind {bgp_bind}: {e}");
+                }
+            }
+        });
+    }
+
+    let bgp_enabled = std::env::var("ORCHESTRA_MESH_BGP_ENABLED")
+        .map(|v| v != "false" && v != "0")
+        .unwrap_or(true);
+    let bgp_local_asn: u32 = std::env::var("ORCHESTRA_MESH_BGP_LOCAL_ASN")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(64512);
+    let bgp_port: u16 = std::env::var("ORCHESTRA_MESH_BGP_PORT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(179);
+    control_plane.dataplane.routing.bgpd.local_asn = bgp_local_asn;
+
+    if bgp_enabled {
+        let bgp_bind = format!("0.0.0.0:{bgp_port}");
+        tokio::spawn(async move {
+            match tokio::net::TcpListener::bind(&bgp_bind).await {
+                Ok(listener) => {
+                    eprintln!("[orchestra-mesh] bgpd TCP listener UP on {bgp_bind} (ASN {bgp_local_asn})");
+                    loop {
+                        match listener.accept().await {
+                            Ok((mut sock, peer_addr)) => {
+                                eprintln!("[orchestra-mesh] bgpd accepted peer TCP connection from {peer_addr}");
+                                tokio::spawn(async move {
+                                    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                                    let mut buf = [0u8; 4096];
+                                    while let Ok(n) = sock.read(&mut buf).await {
+                                        if n == 0 {
+                                            break;
+                                        }
+                                        // Respond with RFC 4271 KEEPALIVE header on valid BGP frames.
+                                        if n >= 19
+                                            && let Ok(hdr) = orchestra_mesh::routing::bgpd::messages::encode_header(
+                                                orchestra_mesh::routing::bgpd::messages::BgpMessageType::Keepalive,
+                                                0,
+                                            )
+                                        {
+                                            let _ = sock.write_all(&hdr).await;
+                                        }
+                                    }
+                                });
+                            }
+                            Err(e) => {
+                                eprintln!("[orchestra-mesh] bgpd accept error on {bgp_bind}: {e}");
+                            }
+                        }
+                    }
+                }
+                Err(e) => {
+                    eprintln!("[orchestra-mesh] bgpd failed to bind {bgp_bind}: {e}");
+                }
+            }
+        });
+    }
+
     let wg_enabled = std::env::var("ORCHESTRA_MESH_WIREGUARD_ENABLED")
         .map(|v| v != "false" && v != "0")
         .unwrap_or(true);
@@ -120,6 +237,7 @@ async fn main() {
         .unwrap_or_else(|| recommended_tunnel_mtu(1492));
     let mut wg_keypair: Option<WireGuardKeyPair> = None;
     let mut wg_initialized = false;
+    let mut configured_peers: HashMap<String, String> = HashMap::new();
     let mut interval = tokio::time::interval(Duration::from_secs(reconcile_secs.max(1)));
 
     loop {
@@ -199,6 +317,7 @@ async fn main() {
                         }
                     }
 
+                    let mut remote_vip_ips: HashMap<String, Vec<String>> = HashMap::new();
                     match reconcile_meshvips_from_client(client, &mut control_plane, namespace) {
                         Ok(results) => {
                             for (vip_name, vip_status) in results {
@@ -220,12 +339,19 @@ async fn main() {
                                     "Reconciled MeshVIP CR and patched status"
                                 );
 
-                                // Program remote MeshVIP /32 routes in Orchestra table 200.
-                                if wg_enabled && wg_initialized {
-                                    for alloc in &vip_status.allocated_addresses {
-                                        if alloc.cluster != cluster_name
-                                            && let Ok(IpAddr::V4(v4)) = alloc.address.parse::<IpAddr>()
-                                        {
+                                // Record remote MeshVIP /32s for WireGuard AllowedIPs & program table 200 routes.
+                                for alloc in &vip_status.allocated_addresses {
+                                    if alloc.cluster != cluster_name
+                                        && let Ok(IpAddr::V4(v4)) = alloc.address.parse::<IpAddr>()
+                                    {
+                                        let vip_cidr = format!("{v4}/32");
+                                        let entry = remote_vip_ips
+                                            .entry(alloc.cluster.clone())
+                                            .or_default();
+                                        if !entry.contains(&vip_cidr) {
+                                            entry.push(vip_cidr);
+                                        }
+                                        if wg_enabled && wg_initialized {
                                             let vip_net = Ipv4Net::new(v4, 32).unwrap();
                                             let _ = ensure_orchestra_rule(vip_net);
                                             if let Err(e) = replace_orchestra_route(vip_net, &tunnel_interface, None) {
@@ -242,7 +368,31 @@ async fn main() {
                         }
                     }
 
-                    // Ensure Orchestra-owned WireGuard interface & remote Pod CIDR routes in table 200.
+                    // Advertise local cluster Pod CIDR into bgpd RIB-Out & publish /bgp status snapshot.
+                    if bgp_enabled {
+                        if let Some(local_entry) = control_plane.registry.get(&cluster_name).cloned() {
+                            control_plane.dataplane.routing.bgpd.router_id = local_entry.gateway_ip;
+                            control_plane.dataplane.routing.bgpd.advertise_local_prefix(
+                                local_entry.pod_cidr,
+                                local_entry.gateway_ip,
+                                &tunnel_interface,
+                            );
+                        }
+                        let bgp_snap = control_plane
+                            .dataplane
+                            .routing
+                            .bgpd
+                            .status_snapshot(bgp_enabled, bgp_port);
+                        if let Ok(json) = serde_json::to_string_pretty(&bgp_snap) {
+                            metrics.update_bgp_status(format!("{json}\n"));
+                        }
+                        eprintln!(
+                            "[orchestra-mesh] bgpd {}",
+                            control_plane.dataplane.routing.bgpd.summary_line(bgp_port)
+                        );
+                    }
+
+                    // Ensure Orchestra-owned WireGuard interface, peers & remote Pod CIDR routes in table 200.
                     if wg_enabled {
                         if wg_keypair.is_none() {
                             match WireGuardKeyPair::generate_with_wg() {
@@ -274,6 +424,23 @@ async fn main() {
                                 }
                             }
                             if wg_initialized {
+                                // Build optional cluster -> (pubkey, keepalive, pod_cidrs) map from Mesh CR.
+                                let mut cr_peer_meta: HashMap<String, (Option<String>, Option<u16>, Vec<String>)> = HashMap::new();
+                                if let Ok(meshes) = client.list_meshes(namespace) {
+                                    for m in meshes {
+                                        for c in m.spec.clusters {
+                                            cr_peer_meta.insert(
+                                                c.name,
+                                                (
+                                                    c.endpoint.public_key,
+                                                    c.endpoint.persistent_keepalive,
+                                                    c.networking.pod_cidr,
+                                                ),
+                                            );
+                                        }
+                                    }
+                                }
+
                                 for peer in control_plane.registry.list() {
                                     if peer.name == cluster_name {
                                         continue;
@@ -283,6 +450,64 @@ async fn main() {
                                     }
                                     if let Err(e) = replace_orchestra_route(peer.pod_cidr, &tunnel_interface, None) {
                                         eprintln!("[orchestra-mesh] failed to install route {} via {tunnel_interface}: {e}", peer.pod_cidr);
+                                    }
+
+                                    // Resolve WireGuard peer public key (CR spec -> env ORCHESTRA_PEER_<NAME>_PUBKEY).
+                                    let env_key = format!(
+                                        "ORCHESTRA_PEER_{}_PUBKEY",
+                                        peer.name.to_ascii_uppercase().replace('-', "_")
+                                    );
+                                    let (cr_pubkey, cr_keepalive, cr_pod_cidrs) = cr_peer_meta
+                                        .get(&peer.name)
+                                        .cloned()
+                                        .unwrap_or_else(|| (None, None, Vec::new()));
+                                    let pubkey = cr_pubkey
+                                        .filter(|s| !s.trim().is_empty())
+                                        .or_else(|| std::env::var(&env_key).ok().filter(|s| !s.trim().is_empty()));
+
+                                    if let Some(pubkey) = pubkey {
+                                        let mut allowed_ips: Vec<String> = if cr_pod_cidrs.is_empty() {
+                                            vec![peer.pod_cidr.to_string()]
+                                        } else {
+                                            cr_pod_cidrs
+                                        };
+                                        if let Some(vips) = remote_vip_ips.get(&peer.name) {
+                                            for vip in vips {
+                                                if !allowed_ips.contains(vip) {
+                                                    allowed_ips.push(vip.clone());
+                                                }
+                                            }
+                                        }
+                                        let keepalive = cr_keepalive.unwrap_or(25);
+                                        let endpoint = SocketAddr::new(peer.gateway_ip, peer.gateway_port);
+                                        let signature = format!(
+                                            "{pubkey}|{endpoint}|{}|{keepalive}",
+                                            allowed_ips.join(",")
+                                        );
+                                        if configured_peers.get(&peer.name) != Some(&signature) {
+                                            let spec = WireGuardPeerSpec {
+                                                public_key: pubkey.clone(),
+                                                endpoint,
+                                                allowed_ips: allowed_ips.clone(),
+                                                persistent_keepalive: Some(keepalive),
+                                            };
+                                            match configure_peer(&tunnel_interface, &spec) {
+                                                Ok(()) => {
+                                                    configured_peers.insert(peer.name.clone(), signature);
+                                                    eprintln!(
+                                                        "[orchestra-mesh] configured WireGuard peer {} on {tunnel_interface}: endpoint={endpoint} allowed_ips={} keepalive={keepalive}",
+                                                        peer.name,
+                                                        allowed_ips.join(",")
+                                                    );
+                                                }
+                                                Err(e) => {
+                                                    eprintln!(
+                                                        "[orchestra-mesh] failed to configure WireGuard peer {} on {tunnel_interface}: {e}",
+                                                        peer.name
+                                                    );
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }

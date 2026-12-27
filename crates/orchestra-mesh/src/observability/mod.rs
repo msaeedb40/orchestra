@@ -14,6 +14,7 @@ pub struct MeshMetricsSnapshot {
     pub reconcile_total: u64,
     pub reconcile_errors_total: u64,
     pub last_reconcile_duration_ms: u64,
+    pub bgp_status_json: String,
 }
 
 impl MeshMetricsSnapshot {
@@ -84,6 +85,25 @@ impl MeshMetrics {
         }
     }
 
+    pub fn update_bgp_status(&self, json: String) {
+        if let Ok(mut g) = self.inner.write() {
+            g.bgp_status_json = json;
+        }
+    }
+
+    pub fn bgp_status_json(&self) -> String {
+        self.inner
+            .read()
+            .map(|g| {
+                if g.bgp_status_json.is_empty() {
+                    "{}\n".to_string()
+                } else {
+                    g.bgp_status_json.clone()
+                }
+            })
+            .unwrap_or_else(|_| "{}\n".to_string())
+    }
+
     pub fn render(&self) -> String {
         self.inner
             .read()
@@ -115,6 +135,12 @@ pub async fn serve_metrics(bind_addr: &str, metrics: MeshMetrics) -> std::io::Re
                     "200 OK",
                     "text/plain; version=0.0.4; charset=utf-8",
                     metrics.render(),
+                )
+            } else if req.starts_with("GET /bgp") {
+                (
+                    "200 OK",
+                    "application/json; charset=utf-8",
+                    metrics.bgp_status_json(),
                 )
             } else if req.starts_with("GET /healthz") {
                 ("200 OK", "text/plain; charset=utf-8", "ok\n".to_string())
@@ -163,5 +189,12 @@ mod tests {
         assert!(rendered.contains("orchestra_mesh_reconcile_total 2"));
         assert!(rendered.contains("orchestra_mesh_reconcile_errors_total 1"));
         assert!(rendered.contains("orchestra_mesh_reconcile_duration_ms 14"));
+
+        metrics.update_bgp_status(r#"{"enabled":true,"established_sessions":1}"#.to_string());
+        assert!(
+            metrics
+                .bgp_status_json()
+                .contains("\"established_sessions\":1")
+        );
     }
 }
