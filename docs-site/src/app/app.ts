@@ -40,7 +40,7 @@ interface PersonaGuide {
   styleUrl: './app.css',
 })
 export class App {
-  readonly version = 'v1.2.1';
+  readonly version = 'v1.2.3';
   readonly repoUrl = 'https://github.com/msaeedb40/orchestra';
   readonly helmRepoUrl = 'https://msaeedb40.github.io/orchestra/';
 
@@ -73,6 +73,10 @@ export class App {
       `  --set mesh.agent.cni=${this.cni()} \\`,
       `  --set mesh.spec.transport.tunnelInterface=${this.tunnelInterface() || 'orch-net0'} \\`,
       `  --set mesh.spec.transport.wireguardPort=${this.wireguardPort() || 51820} \\`,
+      `  --set mesh.spec.routing.bgp.enabled=true \\`,
+      `  --set mesh.vip.enabled=true \\`,
+      `  --set containerd.socketPath=/run/containerd/containerd.sock \\`,
+      `  --set docker.mode=none \\`,
       `  --set persistence.enabled=${this.persistence()} \\`,
       `  --set community_mesh.enabled=${this.communityMesh()}`,
     ];
@@ -314,9 +318,17 @@ metadata:
 spec:
   enabled: true
   transport:
+    enabled: true
     type: WireGuard
     wireguardPort: 51820
     tunnelInterface: orch-net0
+  routing:
+    mode: FullMesh
+    bgp:
+      enabled: true
+      localASN: 64510
+      peerASN: 64511
+      port: 179
   security:
     trustDomain: mesh.local
     mutualTLS: true
