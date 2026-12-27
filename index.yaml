@@ -2,8 +2,34 @@ apiVersion: v1
 entries:
   orchestra:
   - apiVersion: v2
+    appVersion: 1.2.4
+    created: "2026-12-27T18:21:51.099164698Z"
+    description: Orchestra — Kubernetes cluster orchestration and multi-cluster mesh
+      platform powered by Rust, Docker containers, and eBPF networking.
+    digest: e5a72a2f68ff12a5961f4c0b579cc1b8755999b002319c2e2253795182030907
+    home: https://github.com/msaeedb40/orchestra
+    keywords:
+    - kubernetes
+    - orchestration
+    - docker
+    - ebpf
+    - mesh
+    - cilium
+    - calico
+    - rust
+    maintainers:
+    - name: Orchestra Contributors
+      url: https://github.com/msaeedb40/orchestra
+    name: orchestra
+    sources:
+    - https://github.com/msaeedb40/orchestra
+    type: application
+    urls:
+    - https://msaeedb40.github.io/orchestra/orchestra-1.2.4.tgz
+    version: 1.2.4
+  - apiVersion: v2
     appVersion: 1.2.3
-    created: "2026-12-27T18:15:14.953080213Z"
+    created: "2026-12-27T18:21:51.098282706Z"
     description: Orchestra — Kubernetes cluster orchestration and multi-cluster mesh
       platform powered by Rust, Docker containers, and eBPF networking.
     digest: 14bbb771e7d0c765e0003690d0d5249712b18216f62b55ba7aa28fec5e461fc6
@@ -29,7 +55,7 @@ entries:
     version: 1.2.3
   - apiVersion: v2
     appVersion: 1.2.2
-    created: "2026-12-27T18:15:14.951974225Z"
+    created: "2026-12-27T18:21:51.09740866Z"
     description: Orchestra — Kubernetes cluster orchestration and multi-cluster mesh
       platform powered by Rust, Docker containers, and eBPF networking.
     digest: 029b816576c0080412822f7e08709e324c1e2c99769a42b456838a646a4c170b
@@ -55,7 +81,7 @@ entries:
     version: 1.2.2
   - apiVersion: v2
     appVersion: 1.2.1
-    created: "2026-12-27T18:15:14.95085406Z"
+    created: "2026-12-27T18:21:51.096480494Z"
     description: Orchestra — Kubernetes cluster orchestration and multi-cluster mesh
       platform powered by Rust, Docker containers, and eBPF networking.
     digest: cb4bee54f6b045ccdb25fb1e08d2d7275ad7b67f8f3800915ca46a9292eaddf0
@@ -79,4 +105,4 @@ entries:
     urls:
     - https://msaeedb40.github.io/orchestra/orchestra-1.2.1.tgz
     version: 1.2.1
-generated: "2026-12-27T18:15:14.949657881Z"
+generated: "2026-12-27T18:21:51.095338314Z"
