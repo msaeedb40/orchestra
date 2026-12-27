@@ -1,15 +1,13 @@
 apiVersion: apps/v1
-kind: Deployment
+kind: DaemonSet
 metadata:
   name: {{ include "orchestra.fullname" . }}
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "orchestra.labels" . | nindent 4 }}
 spec:
-  replicas: {{ .Values.replicaCount }}
-  # SQLite requires a single replica unless using external storage
-  strategy:
-    type: Recreate
+  updateStrategy:
+    type: RollingUpdate
   selector:
     matchLabels:
       {{- include "orchestra.selectorLabels" . | nindent 6 }}
@@ -99,8 +97,10 @@ spec:
       volumes:
         - name: orchestra-db
           {{- if .Values.persistence.enabled }}
-          persistentVolumeClaim:
-            claimName: {{ include "orchestra.fullname" . }}-db
+          # DaemonSet runs one pod per node; use per-node hostPath so SQLite is not shared across nodes
+          hostPath:
+            path: /var/lib/orchestra
+            type: DirectoryOrCreate
           {{- else }}
           emptyDir: {}
           {{- end }}

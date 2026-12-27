@@ -10,7 +10,7 @@ Docker mode:     {{ .Values.docker.mode }}
 
 1. Wait for the daemon to become ready:
 
-   kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ include "orchestra.fullname" . }}
+   kubectl -n {{ .Release.Namespace }} rollout status daemonset/{{ include "orchestra.fullname" . }}
 
 2. Forward the gRPC port locally:
 
