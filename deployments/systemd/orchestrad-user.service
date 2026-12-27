@@ -1,7 +1,7 @@
 [Unit]
 Description=Orchestra Kubernetes Cluster Orchestration Daemon (user)
 Documentation=https://github.com/msaeedb40/orchestra
-After=docker.service
+After=containerd.service docker.service
 
 [Service]
 Type=simple
