@@ -1,5 +1,6 @@
 //! Orchestra Mesh Agent long-running daemon entrypoint.
 
+use ipnet::Ipv4Net;
 use orchestra_core::network::CniPlugin;
 use orchestra_mesh::agent::{MeshAgent, MeshAgentConfig};
 use orchestra_mesh::control_plane::MeshControlPlane;
@@ -7,9 +8,15 @@ use orchestra_mesh::crd::{
     InClusterConfig, InClusterCurlClient, load_mesh_from_json_file, reconcile_from_client,
     reconcile_mesh_resource, reconcile_meshvips_from_client,
 };
+use orchestra_mesh::encryption::WireGuardKeyPair;
 use orchestra_mesh::observability::{MeshMetrics, emit_audit_event, serve_metrics};
 use orchestra_mesh::provider_adapters::linux::capabilities::preflight_wireguard;
+use orchestra_mesh::provider_adapters::linux::routes::{
+    ensure_orchestra_rule, replace_orchestra_route,
+};
 use orchestra_mesh::reconciliation::MeshReconciler;
+use orchestra_mesh::tunnel::wireguard::{ensure_interface, recommended_tunnel_mtu};
+use std::net::IpAddr;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use tracing::{info, warn};
@@ -58,7 +65,7 @@ async fn main() {
     let config = MeshAgentConfig {
         cluster_name: cluster_name.clone(),
         cni,
-        tunnel_interface,
+        tunnel_interface: tunnel_interface.clone(),
     };
 
     let mut agent = MeshAgent::new(config);
@@ -104,6 +111,15 @@ async fn main() {
 
     let mut control_plane = MeshControlPlane::new();
     let mut reconciler = MeshReconciler::new();
+    let wg_enabled = std::env::var("ORCHESTRA_MESH_WIREGUARD_ENABLED")
+        .map(|v| v != "false" && v != "0")
+        .unwrap_or(true);
+    let wg_mtu: u16 = std::env::var("ORCHESTRA_MESH_MTU")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or_else(|| recommended_tunnel_mtu(1492));
+    let mut wg_keypair: Option<WireGuardKeyPair> = None;
+    let mut wg_initialized = false;
     let mut interval = tokio::time::interval(Duration::from_secs(reconcile_secs.max(1)));
 
     loop {
@@ -203,11 +219,73 @@ async fn main() {
                                     wireguard_enabled = vip_status.wireguard_enabled,
                                     "Reconciled MeshVIP CR and patched status"
                                 );
+
+                                // Program remote MeshVIP /32 routes in Orchestra table 200.
+                                if wg_enabled && wg_initialized {
+                                    for alloc in &vip_status.allocated_addresses {
+                                        if alloc.cluster != cluster_name
+                                            && let Ok(IpAddr::V4(v4)) = alloc.address.parse::<IpAddr>()
+                                        {
+                                            let vip_net = Ipv4Net::new(v4, 32).unwrap();
+                                            let _ = ensure_orchestra_rule(vip_net);
+                                            if let Err(e) = replace_orchestra_route(vip_net, &tunnel_interface, None) {
+                                                eprintln!("[orchestra-mesh] failed to install VIP route {vip_net} via {tunnel_interface}: {e}");
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                         Err(e) => {
                             eprintln!("[orchestra-mesh] MeshVIP reconciliation failed in {namespace}: {e}");
                             warn!(namespace = %namespace, error = %e, "In-cluster MeshVIP CR reconciliation failed");
+                        }
+                    }
+
+                    // Ensure Orchestra-owned WireGuard interface & remote Pod CIDR routes in table 200.
+                    if wg_enabled {
+                        if wg_keypair.is_none() {
+                            match WireGuardKeyPair::generate_with_wg() {
+                                Ok(kp) => {
+                                    eprintln!(
+                                        "[orchestra-mesh] generated WireGuard keypair (pubkey={})",
+                                        kp.public_key
+                                    );
+                                    wg_keypair = Some(kp);
+                                }
+                                Err(e) => {
+                                    eprintln!("[orchestra-mesh] failed to generate WireGuard keypair: {e}");
+                                }
+                            }
+                        }
+                        if let Some(ref kp) = wg_keypair {
+                            if !wg_initialized {
+                                match ensure_interface(&tunnel_interface, wireguard_port, &kp.private_key, wg_mtu) {
+                                    Ok(()) => {
+                                        wg_initialized = true;
+                                        eprintln!(
+                                            "[orchestra-mesh] WireGuard interface {tunnel_interface} UP on UDP :{wireguard_port} (mtu={wg_mtu}, pubkey={})",
+                                            kp.public_key
+                                        );
+                                    }
+                                    Err(e) => {
+                                        eprintln!("[orchestra-mesh] failed to bring up WireGuard {tunnel_interface}: {e}");
+                                    }
+                                }
+                            }
+                            if wg_initialized {
+                                for peer in control_plane.registry.list() {
+                                    if peer.name == cluster_name {
+                                        continue;
+                                    }
+                                    if let Err(e) = ensure_orchestra_rule(peer.pod_cidr) {
+                                        eprintln!("[orchestra-mesh] failed to ensure rule for {}: {e}", peer.pod_cidr);
+                                    }
+                                    if let Err(e) = replace_orchestra_route(peer.pod_cidr, &tunnel_interface, None) {
+                                        eprintln!("[orchestra-mesh] failed to install route {} via {tunnel_interface}: {e}", peer.pod_cidr);
+                                    }
+                                }
+                            }
                         }
                     }
                 } else {
