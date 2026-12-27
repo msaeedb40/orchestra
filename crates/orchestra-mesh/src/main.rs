@@ -191,11 +191,15 @@ async fn main() {
         tokio::spawn(async move {
             match tokio::net::TcpListener::bind(&bgp_bind).await {
                 Ok(listener) => {
-                    eprintln!("[orchestra-mesh] bgpd TCP listener UP on {bgp_bind} (ASN {bgp_local_asn})");
+                    eprintln!(
+                        "[orchestra-mesh] bgpd TCP listener UP on {bgp_bind} (ASN {bgp_local_asn})"
+                    );
                     loop {
                         match listener.accept().await {
                             Ok((mut sock, peer_addr)) => {
-                                eprintln!("[orchestra-mesh] bgpd accepted peer TCP connection from {peer_addr}");
+                                eprintln!(
+                                    "[orchestra-mesh] bgpd accepted peer TCP connection from {peer_addr}"
+                                );
                                 tokio::spawn(async move {
                                     use tokio::io::{AsyncReadExt, AsyncWriteExt};
                                     let mut buf = [0u8; 4096];
@@ -425,7 +429,8 @@ async fn main() {
                             }
                             if wg_initialized {
                                 // Build optional cluster -> (pubkey, keepalive, pod_cidrs) map from Mesh CR.
-                                let mut cr_peer_meta: HashMap<String, (Option<String>, Option<u16>, Vec<String>)> = HashMap::new();
+                                type CrPeerMeta = (Option<String>, Option<u16>, Vec<String>);
+                                let mut cr_peer_meta: HashMap<String, CrPeerMeta> = HashMap::new();
                                 if let Ok(meshes) = client.list_meshes(namespace) {
                                     for m in meshes {
                                         for c in m.spec.clusters {
