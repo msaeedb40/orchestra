@@ -162,9 +162,116 @@ impl InClusterCurlClient {
         )?;
         Ok(())
     }
+
+    /// Ensures a Kubernetes `Service` exists for an allocated `MeshVIP` entry,
+    /// exposing the allocated VIP via `spec.externalIPs`.
+    pub fn ensure_meshvip_service(
+        &self,
+        namespace: &str,
+        name: &str,
+        cluster: &str,
+        vip_address: &str,
+        ports: &[super::meshvip::MeshVipPortSpec],
+    ) -> Result<(), MeshError> {
+        let svc_ports: Vec<serde_json::Value> = if ports.is_empty() {
+            vec![serde_json::json!({
+                "name": "api",
+                "port": 6443,
+                "targetPort": 6443,
+                "protocol": "TCP"
+            })]
+        } else {
+            ports
+                .iter()
+                .map(|p| {
+                    let mut obj = serde_json::json!({
+                        "port": p.port,
+                        "targetPort": p.target_port.unwrap_or(p.port),
+                        "protocol": p.protocol
+                    });
+                    if let Some(ref port_name) = p.name {
+                        obj["name"] = serde_json::json!(port_name);
+                    }
+                    obj
+                })
+                .collect()
+        };
+
+        let payload = serde_json::json!({
+            "apiVersion": "v1",
+            "kind": "Service",
+            "metadata": {
+                "name": name,
+                "namespace": namespace,
+                "labels": {
+                    "app.kubernetes.io/managed-by": "orchestra-mesh-agent",
+                    "mesh.orchestra.io/cluster": cluster
+                },
+                "annotations": {
+                    "mesh.orchestra.io/vip": vip_address
+                }
+            },
+            "spec": {
+                "type": "ClusterIP",
+                "externalIPs": [vip_address],
+                "ports": svc_ports
+            }
+        })
+        .to_string();
+
+        let item_path = format!("/api/v1/namespaces/{namespace}/services/{name}");
+        match self.request("GET", &item_path, None) {
+            Ok(_) => {
+                let _ = self.request("PATCH", &item_path, Some(&payload))?;
+            }
+            Err(_) => {
+                let list_path = format!("/api/v1/namespaces/{namespace}/services");
+                let mut cmd = Command::new("curl");
+                let token = self.read_token()?;
+                let url = format!(
+                    "{}{}",
+                    self.config.api_server.trim_end_matches('/'),
+                    list_path
+                );
+                let output = cmd
+                    .arg("--silent")
+                    .arg("--show-error")
+                    .arg("--fail-with-body")
+                    .arg("--max-time")
+                    .arg("10")
+                    .arg("--cacert")
+                    .arg(&self.config.ca_cert_path)
+                    .arg("-X")
+                    .arg("POST")
+                    .arg("-H")
+                    .arg(format!("Authorization: Bearer {token}"))
+                    .arg("-H")
+                    .arg("Accept: application/json")
+                    .arg("-H")
+                    .arg("Content-Type: application/json")
+                    .arg("--data-binary")
+                    .arg(&payload)
+                    .arg(&url)
+                    .output()
+                    .map_err(|e| {
+                        MeshError::ProviderError(format!("failed to invoke curl for {url}: {e}"))
+                    })?;
+                if !output.status.success() {
+                    let stderr = String::from_utf8_lossy(&output.stderr);
+                    let stdout = String::from_utf8_lossy(&output.stdout);
+                    return Err(MeshError::ProviderError(format!(
+                        "Kubernetes API POST {list_path} failed ({}): {stderr} {stdout}",
+                        output.status
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
-/// Lists all `MeshVIP` CRs in `namespace`, reconciles each into `cp`, and patches `meshvips/status`.
+/// Lists all `MeshVIP` CRs in `namespace`, reconciles each into `cp`, ensures
+/// corresponding Kubernetes `Service`s exist, and patches `meshvips/status`.
 pub fn reconcile_meshvips_from_client(
     client: &InClusterCurlClient,
     cp: &mut MeshControlPlane,
@@ -180,6 +287,33 @@ pub fn reconcile_meshvips_from_client(
             .clone()
             .unwrap_or_else(|| namespace.to_string());
         let status = reconcile_mesh_vip(cp, &resource)?;
+        for alloc in &status.allocated_addresses {
+            let ports = resource
+                .spec
+                .services
+                .iter()
+                .find(|s| s.name == alloc.service && s.namespace == alloc.namespace)
+                .map(|s| s.ports.as_slice())
+                .unwrap_or(&[]);
+            if let Err(e) = client.ensure_meshvip_service(
+                &alloc.namespace,
+                &alloc.service,
+                &alloc.cluster,
+                &alloc.address,
+                ports,
+            ) {
+                eprintln!(
+                    "[orchestra-mesh] failed to reconcile Service {}/{}: {e}",
+                    alloc.namespace, alloc.service
+                );
+                tracing::warn!(
+                    service = %alloc.service,
+                    namespace = %alloc.namespace,
+                    error = %e,
+                    "Failed to reconcile MeshVIP Kubernetes Service"
+                );
+            }
+        }
         client.patch_meshvip_status(&ns, &name, &status)?;
         results.push((name, status));
     }

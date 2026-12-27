@@ -65,7 +65,12 @@ pub struct MeshVipServiceSpec {
     pub namespace: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cluster: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "preferredIP",
+        alias = "preferredIp",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
     pub preferred_ip: Option<String>,
     #[serde(default)]
     pub ports: Vec<MeshVipPortSpec>,
@@ -97,9 +102,9 @@ pub struct MeshVipAdvertisementSpec {
 pub struct MeshVipBgpSpec {
     #[serde(default = "default_true")]
     pub enabled: bool,
-    #[serde(default = "default_local_asn")]
+    #[serde(rename = "localASN", alias = "localAsn", default = "default_local_asn")]
     pub local_asn: u32,
-    #[serde(default = "default_peer_asn")]
+    #[serde(rename = "peerASN", alias = "peerAsn", default = "default_peer_asn")]
     pub peer_asn: u32,
     #[serde(default = "default_bgp_port")]
     pub port: u16,
@@ -595,6 +600,8 @@ mod tests {
         assert!(status.wireguard_enabled);
         assert_eq!(status.allocated_addresses[0].address, "172.24.0.200");
         assert_eq!(status.allocated_addresses[1].address, "172.24.0.201");
+        assert_eq!(vip.spec.advertisement.bgp.local_asn, 64512);
+        assert_eq!(vip.spec.advertisement.bgp.peer_asn, 64513);
         assert!(
             cp.discovery
                 .is_exported("orchestra-system", "mycluster0-api")
@@ -603,6 +610,61 @@ mod tests {
             cp.discovery
                 .is_exported("orchestra-system", "mycluster1-api")
         );
+    }
+
+    #[test]
+    fn test_meshvip_respects_preferred_ip_and_asn_casing() {
+        let json = r#"{
+            "apiVersion": "mesh.orchestra.io/v1alpha1",
+            "kind": "MeshVIP",
+            "metadata": {
+                "name": "orchestra-mesh-vip",
+                "namespace": "orchestra-system"
+            },
+            "spec": {
+                "enabled": true,
+                "autoAssign": true,
+                "serviceNamespace": "orchestra-system",
+                "addresses": ["10.200.0.0/24"],
+                "clusters": ["mycluster0", "mycluster1"],
+                "services": [
+                    {
+                        "name": "mycluster0-api",
+                        "namespace": "orchestra-system",
+                        "cluster": "mycluster0",
+                        "preferredIP": "10.200.0.10",
+                        "ports": [{ "name": "api", "port": 6443, "targetPort": 6443, "protocol": "TCP" }]
+                    },
+                    {
+                        "name": "mycluster1-api",
+                        "namespace": "orchestra-system",
+                        "cluster": "mycluster1",
+                        "preferredIP": "10.200.0.11",
+                        "ports": [{ "name": "api", "port": 6443, "targetPort": 6443, "protocol": "TCP" }]
+                    }
+                ],
+                "advertisement": {
+                    "bgp": { "enabled": true, "localASN": 64510, "peerASN": 64511, "port": 179 },
+                    "wireguard": { "enabled": true, "tunnelInterface": "orch-net0", "port": 51820 }
+                }
+            }
+        }"#;
+
+        let vip: MeshVipResource = serde_json::from_str(json).unwrap();
+        assert_eq!(
+            vip.spec.services[0].preferred_ip.as_deref(),
+            Some("10.200.0.10")
+        );
+        assert_eq!(
+            vip.spec.services[1].preferred_ip.as_deref(),
+            Some("10.200.0.11")
+        );
+        assert_eq!(vip.spec.advertisement.bgp.local_asn, 64510);
+        assert_eq!(vip.spec.advertisement.bgp.peer_asn, 64511);
+
+        let allocs = vip.allocate_addresses().unwrap();
+        assert_eq!(allocs[0].address, "10.200.0.10");
+        assert_eq!(allocs[1].address, "10.200.0.11");
     }
 
     #[test]

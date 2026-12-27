@@ -17,8 +17,11 @@ metadata:
     app.kubernetes.io/component: mesh-agent
 rules:
   - apiGroups: [""]
-    resources: ["nodes", "services", "endpoints", "namespaces"]
+    resources: ["nodes", "endpoints", "namespaces"]
     verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["get", "list", "watch", "create", "patch", "update"]
   - apiGroups: ["discovery.k8s.io"]
     resources: ["endpointslices"]
     verbs: ["get", "list", "watch"]

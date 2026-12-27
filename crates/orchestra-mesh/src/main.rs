@@ -187,6 +187,13 @@ async fn main() {
                         Ok(results) => {
                             for (vip_name, vip_status) in results {
                                 emit_audit_event("reconcile_meshvip", &format!("{namespace}/{vip_name}"), "ok");
+                                eprintln!(
+                                    "[orchestra-mesh] reconciled MeshVIP {namespace}/{vip_name}: allocated={}/{} bgp={} wireguard={}",
+                                    vip_status.allocated_count,
+                                    vip_status.total_addresses,
+                                    vip_status.bgp_advertised,
+                                    vip_status.wireguard_enabled,
+                                );
                                 info!(
                                     meshvip = %vip_name,
                                     namespace = %namespace,
@@ -199,6 +206,7 @@ async fn main() {
                             }
                         }
                         Err(e) => {
+                            eprintln!("[orchestra-mesh] MeshVIP reconciliation failed in {namespace}: {e}");
                             warn!(namespace = %namespace, error = %e, "In-cluster MeshVIP CR reconciliation failed");
                         }
                     }
