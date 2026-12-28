@@ -33,7 +33,7 @@ async fn main() {
         _ => CniPlugin::Cilium,
     };
     let tunnel_interface =
-        std::env::var("ORCHESTRA_MESH_IFACE").unwrap_or_else(|_| "orch-wg0".to_string());
+        std::env::var("ORCHESTRA_MESH_IFACE").unwrap_or_else(|_| "orch-net0".to_string());
     let wireguard_port: u16 = std::env::var("ORCHESTRA_MESH_WIREGUARD_PORT")
         .ok()
         .and_then(|v| v.parse().ok())
@@ -113,73 +113,15 @@ async fn main() {
     });
 
     let mut control_plane = MeshControlPlane::new();
+    control_plane.tunnel_interface = tunnel_interface.clone();
     let mut reconciler = MeshReconciler::new();
     let bgp_enabled = std::env::var("ORCHESTRA_MESH_BGP_ENABLED")
         .map(|v| v != "false" && v != "0")
         .unwrap_or(true);
-    let bgp_local_asn: u32 = std::env::var("ORCHESTRA_MESH_BGP_LOCAL_ASN")
+    let bgp_local_asn_env = std::env::var("ORCHESTRA_MESH_BGP_LOCAL_ASN")
         .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(64512);
-    let bgp_port: u16 = std::env::var("ORCHESTRA_MESH_BGP_PORT")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(179);
-    control_plane.dataplane.routing.bgpd.local_asn = bgp_local_asn;
-
-    if bgp_enabled {
-        let bgp_bind = format!("0.0.0.0:{bgp_port}");
-        tokio::spawn(async move {
-            match tokio::net::TcpListener::bind(&bgp_bind).await {
-                Ok(listener) => {
-                    eprintln!(
-                        "[orchestra-mesh] bgpd TCP listener UP on {bgp_bind} (ASN {bgp_local_asn})"
-                    );
-                    loop {
-                        match listener.accept().await {
-                            Ok((mut sock, peer_addr)) => {
-                                eprintln!(
-                                    "[orchestra-mesh] bgpd accepted peer TCP connection from {peer_addr}"
-                                );
-                                tokio::spawn(async move {
-                                    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-                                    let mut buf = [0u8; 4096];
-                                    while let Ok(n) = sock.read(&mut buf).await {
-                                        if n == 0 {
-                                            break;
-                                        }
-                                        // Respond with RFC 4271 KEEPALIVE header on valid BGP frames.
-                                        if n >= 19
-                                            && let Ok(hdr) = orchestra_mesh::routing::bgpd::messages::encode_header(
-                                                orchestra_mesh::routing::bgpd::messages::BgpMessageType::Keepalive,
-                                                0,
-                                            )
-                                        {
-                                            let _ = sock.write_all(&hdr).await;
-                                        }
-                                    }
-                                });
-                            }
-                            Err(e) => {
-                                eprintln!("[orchestra-mesh] bgpd accept error on {bgp_bind}: {e}");
-                            }
-                        }
-                    }
-                }
-                Err(e) => {
-                    eprintln!("[orchestra-mesh] bgpd failed to bind {bgp_bind}: {e}");
-                }
-            }
-        });
-    }
-
-    let bgp_enabled = std::env::var("ORCHESTRA_MESH_BGP_ENABLED")
-        .map(|v| v != "false" && v != "0")
-        .unwrap_or(true);
-    let bgp_local_asn: u32 = std::env::var("ORCHESTRA_MESH_BGP_LOCAL_ASN")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(64512);
+        .and_then(|v| v.parse::<u32>().ok());
+    let bgp_local_asn: u32 = bgp_local_asn_env.unwrap_or(64512);
     let bgp_port: u16 = std::env::var("ORCHESTRA_MESH_BGP_PORT")
         .ok()
         .and_then(|v| v.parse().ok())
@@ -369,6 +311,20 @@ async fn main() {
                         Err(e) => {
                             eprintln!("[orchestra-mesh] MeshVIP reconciliation failed in {namespace}: {e}");
                             warn!(namespace = %namespace, error = %e, "In-cluster MeshVIP CR reconciliation failed");
+                        }
+                    }
+
+                    // Sync local BGP ASN from Mesh CR when not explicitly overridden by env.
+                    if bgp_enabled && bgp_local_asn_env.is_none()
+                        && let Ok(meshes) = client.list_meshes(namespace)
+                    {
+                        for m in meshes {
+                            if let Some(ref bgp) = m.spec.routing.bgp
+                                && bgp.local_asn > 0
+                            {
+                                control_plane.dataplane.routing.bgpd.local_asn = bgp.local_asn;
+                                break;
+                            }
                         }
                     }
 

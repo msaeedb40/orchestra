@@ -164,6 +164,19 @@ pub struct MeshServiceRef {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+pub struct MeshRoutingBgpSpec {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default, rename = "localASN", alias = "localAsn")]
+    pub local_asn: u32,
+    #[serde(default, rename = "peerASN", alias = "peerAsn")]
+    pub peer_asn: u32,
+    #[serde(default)]
+    pub port: u16,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct MeshRoutingSpec {
     #[serde(default = "default_routing_mode")]
     pub mode: String,
@@ -171,6 +184,8 @@ pub struct MeshRoutingSpec {
     pub local_preference: bool,
     #[serde(default = "default_true")]
     pub automatic_route_discovery: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bgp: Option<MeshRoutingBgpSpec>,
 }
 
 impl Default for MeshRoutingSpec {
@@ -179,6 +194,7 @@ impl Default for MeshRoutingSpec {
             mode: default_routing_mode(),
             local_preference: true,
             automatic_route_discovery: true,
+            bgp: None,
         }
     }
 }

@@ -52,11 +52,21 @@ pub struct MeshControlPlane {
     pub policy: PolicyManager,
     pub health: HealthManager,
     pub reconciler: MeshReconciler,
+    /// Configured WireGuard tunnel interface name (defaults to `orch-net0` when empty).
+    pub tunnel_interface: String,
 }
 
 impl MeshControlPlane {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    fn resolved_tunnel_interface(&self) -> &str {
+        if self.tunnel_interface.is_empty() {
+            "orch-net0"
+        } else {
+            &self.tunnel_interface
+        }
     }
 
     /// Enables Orchestra Mesh.
@@ -134,6 +144,7 @@ impl MeshControlPlane {
             self.tunnels
                 .establish_tunnel(&name, &peer.name, peer.gateway_ip, peer.gateway_port);
             self.connectivity.mark_connected(&name, &peer.name, 1);
+            let tunnel_iface = self.resolved_tunnel_interface().to_string();
             // Register BGP peering session for the remote cluster over WireGuard.
             let peer_asn = self.dataplane.routing.bgpd.local_asn.saturating_add(1);
             if !self.dataplane.routing.bgpd.peers.contains_key(&peer.name) {
@@ -141,7 +152,7 @@ impl MeshControlPlane {
                     &peer.name,
                     peer_asn,
                     peer.gateway_ip,
-                    "orch-wg0",
+                    &tunnel_iface,
                     None,
                     vec![peer.pod_cidr],
                 );
@@ -174,7 +185,7 @@ impl MeshControlPlane {
                     BgpMessage::Update(BgpUpdate {
                         advertised: vec![peer.pod_cidr],
                         next_hop: Some(peer.gateway_ip),
-                        tunnel_interface: Some("orch-wg0".to_string()),
+                        tunnel_interface: Some(tunnel_iface),
                         ..Default::default()
                     }),
                 );
