@@ -18,6 +18,38 @@ orchestra cluster create dev --cni cilium --proxy-mode none
 
 ---
 
+## Calico (Alternative)
+
+`calico` is the alternative CNI for Orchestra clusters, supporting BGP / pure IP routing, enterprise network policy enforcement, and compatibility with all three service proxy modes (`none`, `cni`, and `orchestra` eBPF proxy).
+
+**Characteristics:**
+- BGP / pure IP routing with optional Calico eBPF dataplane
+- Full Kubernetes `NetworkPolicy` and `GlobalNetworkPolicy` enforcement
+- Compatible with Orchestra's in-kernel eBPF service proxy (`--proxy-mode orchestra`)
+- Isolated CNI paths (`/etc/calico-cni/net.d/` and `/opt/calic-cni/bin/`)
+
+**Example:**
+```bash
+# With Orchestra eBPF service dataplane
+orchestra cluster create dev --cni calico --proxy-mode orchestra
+
+# Or with Calico's built-in eBPF proxy mode
+orchestra cluster create dev --cni calico --proxy-mode cni
+```
+
+**Install Calico via Helm helper:**
+```bash
+./scripts/install-cni.sh calico
+```
+
+**Verify:**
+```bash
+kubectl get nodes
+kubectl get pods -n calico-system
+```
+
+---
+
 ## Supported CNIs
 
 | CNI Plugin | Network Topology | Compatible Proxy Modes | Best For |
