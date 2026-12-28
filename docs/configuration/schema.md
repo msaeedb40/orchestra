@@ -157,7 +157,7 @@ enabled = true
 | `enabled` | Boolean | `false` | Enable `orchestra-mesh` multi-cluster networking (requires `ebpf.enabled = true`) |
 | `trust_domain` | String | `mesh.local` | Global mesh trust and DNS domain (`<service>.<namespace>.<trust_domain>`) |
 | `wireguard_port` | Integer | `51820` | UDP port for inter-cluster WireGuard tunnels |
-| `tunnel_interface` | String | `orch-wg0` | WireGuard tunnel interface name |
+| `tunnel_interface` | String | `orch-net0` | WireGuard tunnel interface name |
 | `exports` | List | `[]` | Services exported to the mesh (`service_name`, `namespace`, `source_cluster`, `fqdn`) |
 | `imports` | List | `[]` | Services imported from peer clusters (`service_name`, `namespace`, `source_cluster`, `fqdn`) |
 
@@ -223,7 +223,13 @@ orchestra mesh status
 | `spec.enabled` | Boolean | Enable Orchestra Mesh |
 | `spec.transport.type` | String | Tunnel transport (`WireGuard`) |
 | `spec.transport.wireguardPort` | Integer | UDP port for WireGuard tunnels (default `51820`) |
-| `spec.transport.tunnelInterface` | String | Orchestra-owned interface name (must start with `orch-`, e.g. `orch-wg0`) |
+| `spec.transport.tunnelInterface` | String | Orchestra-owned interface name (must start with `orch-`, default `orch-net0`) |
+| `spec.routing.bgp.enabled` | Boolean | Enable native BGP peering and route exchange |
+| `spec.routing.bgp.localASN` | Integer | Local BGP AS number (synced to `orchestra-mesh-agent` when `ORCHESTRA_MESH_BGP_LOCAL_ASN` is unset) |
+| `spec.routing.bgp.peerASN` | Integer | Remote peer BGP AS number |
+| `spec.routing.bgp.port` | Integer | BGP TCP listen port (default `179`) |
+| `clusters[].endpoint.publicKey` | String | Optional WireGuard peer public key (falls back to `ORCHESTRA_PEER_<NAME>_PUBKEY`) |
+| `clusters[].endpoint.persistentKeepalive` | Integer | Optional WireGuard keepalive interval in seconds (default `25`) |
 | `spec.security.trustDomain` | String | Mesh trust and DNS domain (default `mesh.local`) |
 | `spec.security.mutualTLS` | Boolean | Enable mutual authentication for peer clusters |
 | `spec.security.encryption` | Boolean | Enable encrypted WireGuard transport |
@@ -255,7 +261,7 @@ Each participating cluster runs an `orchestra-mesh-agent` `DaemonSet` managed by
 |---|---|---|
 | `ConfigMap.data.ORCHESTRA_CLUSTER_NAME` | String | Local cluster name (any name) |
 | `ConfigMap.data.ORCHESTRA_CNI` | String | Local CNI plugin (`cilium` or `calico`; validated at Helm render time) |
-| `ConfigMap.data.ORCHESTRA_MESH_IFACE` | String | WireGuard tunnel interface (`orch-wg0` default; `orch-net0` in `mesh-values.yaml`) |
+| `ConfigMap.data.ORCHESTRA_MESH_IFACE` | String | WireGuard tunnel interface (default `orch-net0`) |
 | `ConfigMap.data.ORCHESTRA_MESH_WIREGUARD_PORT` | Integer | WireGuard UDP listen port (`51820`) |
 | `ConfigMap.data.ORCHESTRA_MESH_TRUST_DOMAIN` | String | Trust/DNS domain (`mesh.local`) |
 | `ConfigMap.data.ORCHESTRA_COMMUNITY_MESH_ENABLED` | Boolean string | Optional federation toggle (`"false"` by default) |

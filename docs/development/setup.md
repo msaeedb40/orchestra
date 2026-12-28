@@ -297,29 +297,51 @@ systemctl --user status orchestrad
 journalctl --user -u orchestrad -f
 ```
 
-The user service automatically sets `DOCKER_HOST` to the Docker Desktop socket (`~/.docker/desktop/docker.sock`). If you use the standard socket instead, override it:
+Both systemd units (`orchestrad.service` and `orchestrad-user.service`) are ordered `After=containerd.service docker.service` and select **exactly one** runtime/socket without conflict (defaulting to `containerd`):
+
+1. Explicit `ORCHESTRA_RUNTIME_PROVIDER` (`containerd` or `docker`) if set.
+2. `containerd` socket (`/run/containerd/containerd.sock`, then `/var/run/containerd/containerd.sock`) → `--runtime containerd`.
+3. Docker socket (`%h/.docker/desktop/docker.sock` in `orchestrad-user.service`, then `/var/run/docker.sock`) → `--runtime docker`.
+
+To force a specific runtime when both sockets exist, add a drop-in override:
 
 ```bash
 # In ~/.config/systemd/user/orchestrad.service.d/override.conf:
 [Service]
-Environment=DOCKER_HOST=unix:///var/run/docker.sock
+Environment=ORCHESTRA_RUNTIME_PROVIDER=docker
+Environment=DOCKER_HOST=unix://%h/.docker/desktop/docker.sock
+# Or for standard Docker:
+# Environment=DOCKER_HOST=unix:///var/run/docker.sock
+# Or to force containerd:
+# Environment=ORCHESTRA_RUNTIME_PROVIDER=containerd
+# Environment=CONTAINERD_SOCKET=/run/containerd/containerd.sock
 ```
 
 ### Manually (for debugging)
 
 ```bash
+# containerd (default)
+RUST_LOG="info,orchestra_daemon=debug" \
+orchestrad --runtime containerd \
+           --listen-addr 127.0.0.1:50051 \
+           --db-path ~/.local/share/orchestra/orchestra.db
+
+# Docker Desktop
 DOCKER_HOST="unix://$HOME/.docker/desktop/docker.sock" \
 RUST_LOG="info,orchestra_daemon=debug" \
-orchestrad --listen-addr 127.0.0.1:50051 \
+orchestrad --runtime docker \
+           --listen-addr 127.0.0.1:50051 \
            --db-path ~/.local/share/orchestra/orchestra.db
 ```
 
 ### Environment Variables
 
 | Variable | Purpose | Example |
-|----------|---------|---------||
-| `RUST_LOG` | Log level for `orchestrad` | `info,orchestra_daemon=debug` |
+|----------|---------|---------|
+| `ORCHESTRA_RUNTIME_PROVIDER` | Container runtime provider (`containerd` default, or `docker`) | `containerd` |
+| `CONTAINERD_SOCKET` | Path to containerd Unix socket | `/run/containerd/containerd.sock` |
 | `DOCKER_HOST` | Docker socket or TCP endpoint | `unix:///home/user/.docker/desktop/docker.sock` |
+| `RUST_LOG` | Log level for `orchestrad` | `info,orchestra_daemon=debug` |
 | `RUST_BACKTRACE` | Full backtraces on panic | `RUST_BACKTRACE=1` |
 
 ---

@@ -301,9 +301,9 @@ helm upgrade --install orchestra ./deployments/kubernetes/orchestra \
 | `mesh.spec.enabled` | `true` | Enable Orchestra Mesh |
 | `mesh.spec.transport.enabled` | `true` | Enable WireGuard tunnel transport |
 | `mesh.spec.transport.wireguardPort` | `51820` | WireGuard UDP listen port |
-| `mesh.spec.transport.tunnelInterface` | `"orch-wg0"` (`"orch-net0"` in `mesh-values.yaml`) | Orchestra-owned WireGuard interface |
+| `mesh.spec.transport.tunnelInterface` | `"orch-net0"` | Orchestra-owned WireGuard interface |
 | `mesh.spec.routing.bgp.enabled` | `true` | Enable native Orchestra BGP peering and route exchange |
-| `mesh.spec.routing.bgp.localASN` | `64512` | Local BGP AS number |
+| `mesh.spec.routing.bgp.localASN` | `64512` | Local BGP AS number (synced from Mesh CR `spec.routing.bgp.localASN` when `ORCHESTRA_MESH_BGP_LOCAL_ASN` is unset) |
 | `mesh.spec.routing.bgp.peerASN` | `64513` | Remote peer BGP AS number |
 | `mesh.spec.routing.bgp.port` | `179` | BGP TCP port |
 | `mesh.vip.enabled` | `true` | Enable `MeshVIP` cross-cluster VIP pooling |

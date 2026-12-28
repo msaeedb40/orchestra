@@ -54,13 +54,21 @@ orchestra system info
 If running manually instead of via systemd:
 
 ```bash
+# Default: containerd runtime (/run/containerd/containerd.sock)
+RUST_LOG="info,orchestra_daemon=debug" \
+orchestrad --runtime containerd \
+           --listen-addr 127.0.0.1:50051 \
+           --db-path ~/.local/share/orchestra/orchestra.db &
+
+# Docker Desktop runtime
 DOCKER_HOST="unix://$HOME/.docker/desktop/docker.sock" \
 RUST_LOG="info,orchestra_daemon=debug" \
-orchestrad --listen-addr 127.0.0.1:50051 \
+orchestrad --runtime docker \
+           --listen-addr 127.0.0.1:50051 \
            --db-path ~/.local/share/orchestra/orchestra.db &
 ```
 
-> **Docker Desktop users:** Orchestra auto-detects `~/.docker/desktop/docker.sock`. The systemd user service sets `DOCKER_HOST` automatically.
+> **Runtime selection:** Both systemd units default to `containerd` (`/run/containerd/containerd.sock`, then `/var/run/containerd/containerd.sock`) and fall back cleanly to Docker (`~/.docker/desktop/docker.sock`, then `/var/run/docker.sock`) without socket conflicts. Override explicitly with `ORCHESTRA_RUNTIME_PROVIDER=containerd` or `ORCHESTRA_RUNTIME_PROVIDER=docker`.
 
 ---
 
