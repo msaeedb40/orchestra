@@ -173,14 +173,7 @@ Only one primary CNI can be active per cluster (`CniCoordinator::validate_single
 
 ## Orchestra Mesh (Multi-Cluster Networking)
 
-Orchestra Mesh connects multiple Kubernetes clusters into one coordinated multi-cluster network **independently of Cilium Cluster Mesh and Calico's native mesh**:
-
-- **Provider-neutral adapters (`provider_adapters/`)**: Read-only `CiliumAdapter` and `CalicoAdapter` implement the shared `CniProviderAdapter` trait; Orchestra never modifies Cilium- or Calico-owned eBPF programs, maps, or policy engines.
-- **WireGuard tunnels (`orch-*`)**: Managed independently with X25519 key generation, zero-downtime key rotation, and handshake/counter telemetry feeding health and connectivity state.
-- **Native Rust BGP (`routing/bgpd`)**: Authenticated peering, CIDR overlap rejection (Pod and Service CIDRs), and route programming strictly inside dedicated Linux table `200`.
-- **Isolated eBPF & firewall**: BPF objects are pinned exclusively under `/sys/fs/bpf/orchestra/mesh/{programs,maps,links,pins}` and firewall rules live under `inet orchestra_mesh`.
-- **Global services & default-deny policy**: Services are exposed as `<service>.<namespace>.mesh.local` with local-cluster preference, health-aware failover, and default-deny cross-cluster authorization requiring explicit export and allow policy.
-- **Container image**: Built via `deployments/docker/Dockerfile.mesh` (`--target mesh-runtime`) and `./scripts/build_mesh.sh --image` (or `./setup.sh --mesh-image`). See [Helm Deployment](helm-deployment.md#orchestra-mesh-multi-cluster-multi-cni).
+See [Cross-Cluster Mesh](cross-cluster-mesh.md) for the full Orchestra Mesh architecture, WireGuard auto-discovery, BGP peering, Helm deployment, and CLI guide.
 
 ---
 

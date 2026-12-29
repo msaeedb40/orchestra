@@ -4,6 +4,7 @@ use ipnet::Ipv4Net;
 use orchestra_core::network::CniPlugin;
 use orchestra_mesh::agent::{MeshAgent, MeshAgentConfig};
 use orchestra_mesh::control_plane::MeshControlPlane;
+use orchestra_mesh::data_plane::firewall::{ORCHESTRA_NFT_TABLE, apply_mesh_nftables_rules};
 use orchestra_mesh::crd::{
     InClusterConfig, InClusterCurlClient, MeshCrdClient, load_mesh_from_json_file,
     reconcile_from_client, reconcile_mesh_resource, reconcile_meshvips_from_client,
@@ -16,7 +17,8 @@ use orchestra_mesh::provider_adapters::linux::routes::{
 };
 use orchestra_mesh::reconciliation::MeshReconciler;
 use orchestra_mesh::tunnel::wireguard::{
-    WireGuardPeerSpec, configure_peer, ensure_interface, recommended_tunnel_mtu,
+    WireGuardPeerSpec, configure_peer, ensure_interface, fetch_peer_public_key,
+    recommended_tunnel_mtu,
 };
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
@@ -104,6 +106,15 @@ async fn main() {
 
     let metrics_addr =
         std::env::var("ORCHESTRA_METRICS_ADDR").unwrap_or_else(|_| "0.0.0.0:9090".to_string());
+    let metrics_port: u16 = metrics_addr
+        .rsplit(':')
+        .next()
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(9090);
+    let peer_discovery_port: u16 = std::env::var("ORCHESTRA_PEER_DISCOVERY_PORT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(metrics_port);
     let metrics = MeshMetrics::new();
     let metrics_server = metrics.clone();
     tokio::spawn(async move {
@@ -177,13 +188,18 @@ async fn main() {
     let wg_enabled = std::env::var("ORCHESTRA_MESH_WIREGUARD_ENABLED")
         .map(|v| v != "false" && v != "0")
         .unwrap_or(true);
+    let nat_enabled = std::env::var("ORCHESTRA_MESH_NAT_ENABLED")
+        .map(|v| v != "false" && v != "0")
+        .unwrap_or(true);
     let wg_mtu: u16 = std::env::var("ORCHESTRA_MESH_MTU")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or_else(|| recommended_tunnel_mtu(1492));
     let mut wg_keypair: Option<WireGuardKeyPair> = None;
     let mut wg_initialized = false;
+    let mut nat_initialized = false;
     let mut configured_peers: HashMap<String, String> = HashMap::new();
+    let mut discovered_peer_keys: HashMap<String, String> = HashMap::new();
     let mut interval = tokio::time::interval(Duration::from_secs(reconcile_secs.max(1)));
 
     loop {
@@ -361,6 +377,7 @@ async fn main() {
                                         "[orchestra-mesh] generated WireGuard keypair (pubkey={})",
                                         kp.public_key
                                     );
+                                    metrics.update_wireguard_pubkey(kp.public_key.clone());
                                     wg_keypair = Some(kp);
                                 }
                                 Err(e) => {
@@ -380,6 +397,21 @@ async fn main() {
                                     }
                                     Err(e) => {
                                         eprintln!("[orchestra-mesh] failed to bring up WireGuard {tunnel_interface}: {e}");
+                                    }
+                                }
+                            }
+                            if wg_initialized && nat_enabled && !nat_initialized {
+                                match apply_mesh_nftables_rules(&tunnel_interface) {
+                                    Ok(()) => {
+                                        nat_initialized = true;
+                                        eprintln!(
+                                            "[orchestra-mesh] applied NAT/masquerade & forward rules in inet {ORCHESTRA_NFT_TABLE} for {tunnel_interface}"
+                                        );
+                                    }
+                                    Err(e) => {
+                                        eprintln!(
+                                            "[orchestra-mesh] failed to apply NAT rules in inet {ORCHESTRA_NFT_TABLE}: {e}"
+                                        );
                                     }
                                 }
                             }
@@ -413,7 +445,10 @@ async fn main() {
                                         eprintln!("[orchestra-mesh] failed to install route {} via {tunnel_interface}: {e}", peer.pod_cidr);
                                     }
 
-                                    // Resolve WireGuard peer public key (CR spec -> env ORCHESTRA_PEER_<NAME>_PUBKEY).
+                                    // Resolve WireGuard peer public key:
+                                    // 1. CR spec (endpoint.publicKey)
+                                    // 2. Env var ORCHESTRA_PEER_<NAME>_PUBKEY
+                                    // 3. Auto-detect via GET http://<peer_ip>:<peer_discovery_port>/wireguard/pubkey
                                     let env_key = format!(
                                         "ORCHESTRA_PEER_{}_PUBKEY",
                                         peer.name.to_ascii_uppercase().replace('-', "_")
@@ -422,9 +457,34 @@ async fn main() {
                                         .get(&peer.name)
                                         .cloned()
                                         .unwrap_or_else(|| (None, None, Vec::new()));
-                                    let pubkey = cr_pubkey
+                                    let explicit_pubkey = cr_pubkey
                                         .filter(|s| !s.trim().is_empty())
                                         .or_else(|| std::env::var(&env_key).ok().filter(|s| !s.trim().is_empty()));
+                                    let pubkey = explicit_pubkey.or_else(|| {
+                                        let ip = peer.gateway_ip;
+                                        match fetch_peer_public_key(ip, peer_discovery_port) {
+                                            Ok(detected) => {
+                                                if discovered_peer_keys.get(&peer.name) != Some(&detected) {
+                                                    eprintln!(
+                                                        "[orchestra-mesh] auto-detected WireGuard pubkey for {} from {ip}:{peer_discovery_port}: {detected}",
+                                                        peer.name
+                                                    );
+                                                    discovered_peer_keys.insert(peer.name.clone(), detected.clone());
+                                                }
+                                                Some(detected)
+                                            }
+                                            Err(e) => {
+                                                let cached = discovered_peer_keys.get(&peer.name).cloned();
+                                                if cached.is_none() {
+                                                    eprintln!(
+                                                        "[orchestra-mesh] failed to auto-detect WireGuard pubkey for {}: {e}",
+                                                        peer.name
+                                                    );
+                                                }
+                                                cached
+                                            }
+                                        }
+                                    });
 
                                     if let Some(pubkey) = pubkey {
                                         let mut allowed_ips: Vec<String> = if cr_pod_cidrs.is_empty() {

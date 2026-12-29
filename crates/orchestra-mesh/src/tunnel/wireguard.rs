@@ -7,9 +7,62 @@
 use crate::encryption::WireGuardPeerStats;
 use crate::error::MeshError;
 use crate::provider_adapters::linux::interfaces::is_orchestra_mesh_interface;
-use std::io::Write;
-use std::net::SocketAddr;
+use std::io::{Read, Write};
+use std::net::{IpAddr, SocketAddr, TcpStream};
 use std::process::{Command, Stdio};
+use std::time::Duration;
+
+/// Returns `true` if `key` looks like a valid base64-encoded WireGuard public key.
+pub fn is_valid_wireguard_key(key: &str) -> bool {
+    key.len() == 44
+        && key.ends_with('=')
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/' || b == b'=')
+}
+
+/// Auto-detects a peer's WireGuard public key by querying its `GET /wireguard/pubkey`
+/// HTTP endpoint on `peer_ip:port`.
+pub fn fetch_peer_public_key(peer_ip: IpAddr, port: u16) -> Result<String, MeshError> {
+    let addr = SocketAddr::new(peer_ip, port);
+    let timeout = Duration::from_secs(2);
+    let mut stream = TcpStream::connect_timeout(&addr, timeout).map_err(|e| {
+        MeshError::TunnelError(format!("failed to connect to peer pubkey endpoint {addr}: {e}"))
+    })?;
+    let _ = stream.set_read_timeout(Some(timeout));
+    let _ = stream.set_write_timeout(Some(timeout));
+
+    let req = format!(
+        "GET /wireguard/pubkey HTTP/1.0\r\nHost: {peer_ip}:{port}\r\nConnection: close\r\n\r\n"
+    );
+    stream.write_all(req.as_bytes()).map_err(|e| {
+        MeshError::TunnelError(format!("failed to request pubkey from {addr}: {e}"))
+    })?;
+
+    let mut resp = Vec::with_capacity(512);
+    stream
+        .take(4096)
+        .read_to_end(&mut resp)
+        .map_err(|e| MeshError::TunnelError(format!("failed to read pubkey from {addr}: {e}")))?;
+
+    let text = String::from_utf8_lossy(&resp);
+    let (headers, body) = text.split_once("\r\n\r\n").ok_or_else(|| {
+        MeshError::TunnelError(format!("malformed HTTP response from peer {addr}"))
+    })?;
+    let status_line = headers.lines().next().unwrap_or_default();
+    if !status_line.contains(" 200 ") {
+        return Err(MeshError::TunnelError(format!(
+            "peer {addr} returned unexpected status '{status_line}'"
+        )));
+    }
+    let key = body.trim().to_string();
+    if !is_valid_wireguard_key(&key) {
+        return Err(MeshError::TunnelError(format!(
+            "peer {addr} returned invalid WireGuard public key '{key}'"
+        )));
+    }
+    Ok(key)
+}
 
 /// Parameters for configuring a WireGuard peer on an Orchestra-owned interface.
 #[derive(Debug, Clone)]

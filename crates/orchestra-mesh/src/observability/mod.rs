@@ -15,6 +15,7 @@ pub struct MeshMetricsSnapshot {
     pub reconcile_errors_total: u64,
     pub last_reconcile_duration_ms: u64,
     pub bgp_status_json: String,
+    pub wireguard_pubkey: String,
 }
 
 impl MeshMetricsSnapshot {
@@ -91,6 +92,20 @@ impl MeshMetrics {
         }
     }
 
+    pub fn update_wireguard_pubkey(&self, pubkey: String) {
+        if let Ok(mut g) = self.inner.write() {
+            g.wireguard_pubkey = pubkey;
+        }
+    }
+
+    pub fn wireguard_pubkey(&self) -> Option<String> {
+        self.inner
+            .read()
+            .ok()
+            .map(|g| g.wireguard_pubkey.clone())
+            .filter(|s| !s.is_empty())
+    }
+
     pub fn bgp_status_json(&self) -> String {
         self.inner
             .read()
@@ -142,6 +157,19 @@ pub async fn serve_metrics(bind_addr: &str, metrics: MeshMetrics) -> std::io::Re
                     "application/json; charset=utf-8",
                     metrics.bgp_status_json(),
                 )
+            } else if req.starts_with("GET /wireguard/pubkey") {
+                match metrics.wireguard_pubkey() {
+                    Some(pk) => (
+                        "200 OK",
+                        "text/plain; charset=utf-8",
+                        format!("{pk}\n"),
+                    ),
+                    None => (
+                        "503 Service Unavailable",
+                        "text/plain; charset=utf-8",
+                        "wireguard key not initialized\n".to_string(),
+                    ),
+                }
             } else if req.starts_with("GET /healthz") {
                 ("200 OK", "text/plain; charset=utf-8", "ok\n".to_string())
             } else {
@@ -195,6 +223,13 @@ mod tests {
             metrics
                 .bgp_status_json()
                 .contains("\"established_sessions\":1")
+        );
+
+        assert!(metrics.wireguard_pubkey().is_none());
+        metrics.update_wireguard_pubkey("qQgE27IyRw0I9+YKp7yH/aatlHjQlt27T2jOnRfEmHM=".to_string());
+        assert_eq!(
+            metrics.wireguard_pubkey().as_deref(),
+            Some("qQgE27IyRw0I9+YKp7yH/aatlHjQlt27T2jOnRfEmHM=")
         );
     }
 }

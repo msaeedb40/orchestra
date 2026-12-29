@@ -151,90 +151,7 @@ kubectl delete pvc -n orchestra -l app.kubernetes.io/name=orchestra
 
 ## Orchestra Mesh (Multi-Cluster, Multi-CNI)
 
-Helm deploys the Orchestra Mesh infrastructure (`Mesh` CRD `crds/mesh.yaml`, RBAC, `ConfigMap`, and the least-privilege `orchestra-mesh-agent` `DaemonSet` built from `deployments/docker/Dockerfile.mesh`), while the `Mesh` CRD manifest describes the cluster topology and service exports/imports. The agent reconciles `Mesh` CRs live from the Kubernetes API and patches `meshes/status`.
-
-```bash
-# 1. Build daemon and mesh images (Dockerfile.daemon / Dockerfile.mesh)
-./scripts/build_orchestra_daemon.sh --image
-./scripts/build_mesh.sh --image
-# or:
-./setup.sh --daemon-image --mesh-image
-
-# 2. Load orchestra-daemon:1.1 and orchestra-mesh:1.1 into node containers
-./scripts/load-images.sh --cluster mycluster0
-
-# 3. Deploy/upgrade orchestrad and the least-privilege mesh-agent DaemonSet
-#    mesh.agent.clusterName accepts any name; mesh.agent.cni must be "cilium" or "calico".
-helm upgrade --install orchestra ./deployments/kubernetes/orchestra \
-  -n orchestra-system --create-namespace \
-  -f ./deployments/kubernetes/mesh-values.yaml \
-  --set mesh.agent.clusterName=mycluster0 \
-  --set mesh.agent.cni=cilium
-
-# 4. Apply your Mesh and MeshVIP CRD manifests (canonical mesh.orchestra.io/v1alpha1)
-kubectl apply -f ./mymesh.yaml
-kubectl apply -f ./mymeshvip.yaml
-
-# 5. Inspect live Mesh / MeshVIP status, schema docs, and CLI controls
-kubectl get mesh orchestra-mesh -n orchestra-system -o yaml
-kubectl get meshvip orchestra-mesh-vip -n orchestra-system -o yaml
-kubectl explain mesh.spec
-kubectl explain meshvip.spec
-orchestra mesh status
-orchestra mesh routes list
-orchestra mesh connectivity status
-orchestra mesh leave cluster-b   # hidden aliases: deJoin, dejoin
-```
-
-### Cross-Cluster VIP Address Pool (`MeshVIP` CRD)
-
-The chart ships `crds/meshvip.yaml` (`meshvips.mesh.orchestra.io/v1alpha1`, short name `mvip`) to pool IPv4 VIP addresses (CIDR blocks or `start-end` ranges) for services in `orchestra-system` shared between clusters, with BGP and WireGuard enabled by default:
-
-```yaml
-apiVersion: mesh.orchestra.io/v1alpha1
-kind: MeshVIP
-metadata:
-  name: orchestra-mesh-vip
-  namespace: orchestra-system
-spec:
-  enabled: true
-  autoAssign: true
-  serviceNamespace: orchestra-system
-  addresses:
-    - 172.24.0.200-172.24.0.250
-    - 10.200.0.0/24
-  clusters:
-    - mycluster0
-    - mycluster1
-  services:
-    - name: mycluster0-api
-      namespace: orchestra-system
-      cluster: mycluster0
-      preferredIP: 172.24.0.200
-  advertisement:
-    bgp:
-      enabled: true
-      localASN: 64512
-      peerASN: 64513
-      port: 179
-    wireguard:
-      enabled: true
-      tunnelInterface: orch-net0
-      port: 51820
-```
-
-### Optional Community Mesh (`community_mesh`)
-
-`community_mesh` provides optional provider-mesh federation for existing Cilium Cluster Mesh or Calico/Tigera multi-cluster domains. It is **disabled by default** and never required by core Orchestra Mesh. Enabling it renders the `orchestra-community-mesh` ConfigMap:
-
-```bash
-helm upgrade --install orchestra ./deployments/kubernetes/orchestra \
-  -n orchestra-system \
-  -f ./deployments/kubernetes/mesh-values.yaml \
-  --set mesh.agent.clusterName=mycluster0 \
-  --set mesh.agent.cni=cilium \
-  --set community_mesh.enabled=true
-```
+All Orchestra Mesh deployment instructions, `MeshVIP` CRD docs, `community_mesh` federation, per-CNI Helm examples, and mesh `--set` flags have moved to [Cross-Cluster Mesh](cross-cluster-mesh.md).
 
 ## CI Values
 
@@ -253,42 +170,9 @@ helm test orchestra -n orchestra
 
 Runs a connectivity test pod that verifies the gRPC port is reachable.
 
-# Cilium cluster
-helm upgrade --install orchestra ./orchestra/deployments/kubernetes/orchestra \
-  -n orchestra-system --create-namespace \
-  -f ./orchestra/deployments/kubernetes/mesh-values.yaml \
-  --set mesh.agent.clusterName=mycluster0 \
-  --set mesh.agent.cni=cilium
+## Common `--set` Flags
 
-# Calico cluster
-helm upgrade --install orchestra ./orchestra/deployments/kubernetes/orchestra \
-  -n orchestra-system --create-namespace \
-  -f ./orchestra/deployments/kubernetes/mesh-values.yaml \
-  --set mesh.agent.clusterName=mycluster6 \
-  --set mesh.agent.cni=calico
-
-
-# helm orchestra
-
-Common `--set` flags for `helm upgrade --install orchestra`:
-
-```bash
-helm upgrade --install orchestra ./deployments/kubernetes/orchestra \
-  -n orchestra-system --create-namespace \
-  -f ./deployments/kubernetes/mesh-values.yaml \
-  --set image.tag=1.1 \
-  --set mesh.spec.enabled=true \
-  --set mesh.spec.transport.wireguardPort=51820 \
-  --set mesh.spec.transport.tunnelInterface=orch-net0 \
-  --set mesh.spec.security.trustDomain=mesh.local \
-  --set mesh.agent.enabled=true \
-  --set mesh.agent.clusterName=mycluster0 \
-  --set mesh.agent.cni=cilium \
-  --set ebpf.enabled=true \
-  --set community_mesh.enabled=false \
-  --set persistence.enabled=false \
-  --set metrics.serviceMonitor.enabled=false
-```
+For mesh-specific `--set` flags (`mesh.*`, `community_mesh.*`), see [Cross-Cluster Mesh](cross-cluster-mesh.md#common-helm---set-flags).
 
 | `--set` Flag | Default | Description |
 |---|---|---|
@@ -298,22 +182,6 @@ helm upgrade --install orchestra ./deployments/kubernetes/orchestra \
 | `containerd.enabled` | `true` | Mount host `containerd` socket as a `Socket` volume |
 | `containerd.socketPath` | `"/run/containerd/containerd.sock"` | Host path and mount path for `containerd.sock` |
 | `ebpf.enabled` | `true` | Mount `/sys/fs/bpf` and `/lib/modules` |
-| `mesh.spec.enabled` | `true` | Enable Orchestra Mesh |
-| `mesh.spec.transport.enabled` | `true` | Enable WireGuard tunnel transport |
-| `mesh.spec.transport.wireguardPort` | `51820` | WireGuard UDP listen port |
-| `mesh.spec.transport.tunnelInterface` | `"orch-net0"` | Orchestra-owned WireGuard interface |
-| `mesh.spec.routing.bgp.enabled` | `true` | Enable native Orchestra BGP peering and route exchange |
-| `mesh.spec.routing.bgp.localASN` | `64512` | Local BGP AS number (synced from Mesh CR `spec.routing.bgp.localASN` when `ORCHESTRA_MESH_BGP_LOCAL_ASN` is unset) |
-| `mesh.spec.routing.bgp.peerASN` | `64513` | Remote peer BGP AS number |
-| `mesh.spec.routing.bgp.port` | `179` | BGP TCP port |
-| `mesh.vip.enabled` | `true` | Enable `MeshVIP` cross-cluster VIP pooling |
-| `mesh.vip.namespace` | `"orchestra-system"` | Default namespace for `MeshVIP` services |
-| `mesh.spec.security.trustDomain` | `"mesh.local"` | Mesh trust and DNS domain |
-| `mesh.agent.enabled` | `true` | Deploy `orchestra-mesh-agent` DaemonSet |
-| `mesh.agent.clusterName` | `""` | Local cluster name (any name) |
-| `mesh.agent.cni` | `""` | Local CNI provider (`cilium` or `calico`) |
-| `community_mesh.enabled` | `false` | Enable optional provider-mesh federation |
-| `community_mesh.vrfTable` | `300` | Dedicated VRF/routing table for federation |
 | `persistence.enabled` | `true` (`false` in `mesh-values.yaml`) | Enable SQLite PVC |
 | `metrics.enabled` | `true` | Expose metrics port (`9090`) |
 | `observability.enabled` | `true` | Enable observability subsystem config |
