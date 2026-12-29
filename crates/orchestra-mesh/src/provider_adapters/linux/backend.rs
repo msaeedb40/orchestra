@@ -100,3 +100,102 @@ impl NetworkBackend for IpWgBackend {
         remove_peer(interface, public_key)
     }
 }
+
+/// Native Linux `rtnetlink` backend for Orchestra-owned routes and policy rules.
+/// WireGuard operations remain delegated to the Orchestra-guarded helpers until
+/// native genetlink WireGuard framing is added.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct NetlinkBackend;
+
+impl NetworkBackend for NetlinkBackend {
+    fn ensure_route(
+        &self,
+        destination: Ipv4Net,
+        interface: &str,
+        gateway: Option<IpAddr>,
+    ) -> Result<(), MeshError> {
+        #[cfg(target_os = "linux")]
+        {
+            let gw_v4 = match gateway {
+                Some(IpAddr::V4(v4)) => Some(v4),
+                Some(IpAddr::V6(_)) => {
+                    return Err(MeshError::BgpError(
+                        "IPv6 gateway not supported in IPv4 rtnetlink route".to_string(),
+                    ));
+                }
+                None => None,
+            };
+            crate::provider_adapters::linux::netlink::replace_orchestra_route_netlink(
+                destination,
+                interface,
+                gw_v4,
+            )
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            replace_orchestra_route(destination, interface, gateway)
+        }
+    }
+
+    fn delete_route(&self, destination: Ipv4Net, interface: &str) -> Result<(), MeshError> {
+        #[cfg(target_os = "linux")]
+        {
+            crate::provider_adapters::linux::netlink::delete_orchestra_route_netlink(
+                destination,
+                interface,
+            )
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            delete_orchestra_route(destination, interface)
+        }
+    }
+
+    fn ensure_rule(&self, destination: Ipv4Net) -> Result<(), MeshError> {
+        #[cfg(target_os = "linux")]
+        {
+            crate::provider_adapters::linux::netlink::ensure_orchestra_rule_netlink(destination)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            ensure_orchestra_rule(destination)
+        }
+    }
+
+    fn delete_rule(&self, destination: Ipv4Net) -> Result<(), MeshError> {
+        #[cfg(target_os = "linux")]
+        {
+            crate::provider_adapters::linux::netlink::delete_orchestra_rule_netlink(destination)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            delete_orchestra_rule(destination)
+        }
+    }
+
+    fn ensure_wireguard_interface(
+        &self,
+        interface: &str,
+        listen_port: u16,
+        private_key: &str,
+        mtu: u16,
+    ) -> Result<(), MeshError> {
+        ensure_interface(interface, listen_port, private_key, mtu)
+    }
+
+    fn delete_wireguard_interface(&self, interface: &str) -> Result<(), MeshError> {
+        delete_interface(interface)
+    }
+
+    fn configure_wireguard_peer(
+        &self,
+        interface: &str,
+        peer: &WireGuardPeerSpec,
+    ) -> Result<(), MeshError> {
+        configure_peer(interface, peer)
+    }
+
+    fn remove_wireguard_peer(&self, interface: &str, public_key: &str) -> Result<(), MeshError> {
+        remove_peer(interface, public_key)
+    }
+}

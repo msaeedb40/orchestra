@@ -4,15 +4,18 @@ pub mod filter;
 pub mod fsm;
 pub mod messages;
 pub mod rib;
+pub mod session;
 
 use crate::error::MeshError;
+use crate::provider_adapters::linux::backend::NetworkBackend;
+use crate::provider_adapters::linux::interfaces::is_orchestra_mesh_interface;
 use filter::{PeerRoutePolicy, RouteFilter};
 use fsm::{BgpEvent, BgpState, transition};
 use ipnet::Ipv4Net;
 use messages::{BgpMessage, BgpUpdate};
 use rib::{BgpRib, BgpRouteEntry};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 
 /// Serializable snapshot of live BGP peers, sessions, advertisements, and routing table.
@@ -179,6 +182,33 @@ impl BgpDaemon {
         for peer in self.peers.values_mut() {
             peer.advertised_prefixes.retain(|p| *p != prefix);
         }
+    }
+
+    /// Synchronizes remote `Loc-RIB` entries into Orchestra's dedicated routing table
+    /// (`ORCHESTRA_ROUTE_TABLE`) via `NetworkBackend`, withdrawing stale routes.
+    ///
+    /// Returns the new set of installed `(prefix, tunnel_interface)` keys.
+    pub fn sync_loc_rib_to_backend(
+        &self,
+        backend: &dyn NetworkBackend,
+        previously_installed: &HashSet<(Ipv4Net, String)>,
+    ) -> Result<HashSet<(Ipv4Net, String)>, MeshError> {
+        let mut desired: HashSet<(Ipv4Net, String)> = HashSet::new();
+        for entry in self.rib.loc_rib() {
+            if !is_orchestra_mesh_interface(&entry.tunnel_interface) {
+                continue;
+            }
+            desired.insert((entry.prefix, entry.tunnel_interface.clone()));
+            backend.ensure_rule(entry.prefix)?;
+            backend.ensure_route(entry.prefix, &entry.tunnel_interface, None)?;
+        }
+
+        for (prefix, iface) in previously_installed.difference(&desired) {
+            let _ = backend.delete_route(*prefix, iface);
+            let _ = backend.delete_rule(*prefix);
+        }
+
+        Ok(desired)
     }
 
     /// Removes a peer and withdraws all routes learned from it.

@@ -7,4 +7,6 @@ pub mod backend;
 pub mod capabilities;
 pub mod interfaces;
 pub mod namespaces;
+pub mod netlink;
 pub mod routes;
+pub mod wg_genetlink;

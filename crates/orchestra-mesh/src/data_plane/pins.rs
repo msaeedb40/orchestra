@@ -78,6 +78,42 @@ pub fn ensure_mesh_pin_dirs() -> Result<(), MeshError> {
     ensure_pin_dirs_under(Path::new(ORCHESTRA_MESH_BPF_ROOT))
 }
 
+/// Removes Orchestra-owned BPF pins under `base_root` (idempotent).
+pub fn cleanup_pin_dirs_under(base_root: &Path) -> Result<usize, MeshError> {
+    let mut removed = 0;
+    for sub in ["programs", "maps", "links", "pins"] {
+        let dir = base_root.join(sub);
+        if !dir.exists() {
+            continue;
+        }
+        let entries = fs::read_dir(&dir).map_err(|e| {
+            MeshError::DataplaneError(format!(
+                "failed to read BPF pin dir {}: {e}",
+                dir.display()
+            ))
+        })?;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let res = if path.is_dir() {
+                fs::remove_dir_all(&path)
+            } else {
+                fs::remove_file(&path)
+            };
+            if res.is_ok() {
+                removed += 1;
+            }
+        }
+    }
+    Ok(removed)
+}
+
+/// Removes Orchestra-owned BPF pins strictly under `/sys/fs/bpf/orchestra/mesh`.
+/// Never touches `/sys/fs/bpf/cilium/` or `/sys/fs/bpf/calico/`.
+pub fn cleanup_mesh_pin_dirs() -> Result<usize, MeshError> {
+    validate_mesh_pin_path(ORCHESTRA_MESH_BPF_ROOT)?;
+    cleanup_pin_dirs_under(Path::new(ORCHESTRA_MESH_BPF_ROOT))
+}
+
 fn validate_name(name: &str) -> Result<(), MeshError> {
     if name.is_empty() || name.contains('/') || name.contains("..") {
         return Err(MeshError::DataplaneError(format!(

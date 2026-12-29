@@ -138,17 +138,17 @@ fn handle_completion_command(cmd: &CompletionCommands) -> Result<(), Box<dyn std
     match cmd {
         CompletionCommands::Bash => {
             println!(
-                "# bash completion for orchestra\ncomplete -W 'cluster node network ebpf kubernetes config daemon system completion' orchestra"
+                "# bash completion for orchestra\ncomplete -W 'cluster node network ebpf mesh kubernetes config daemon system completion' orchestra"
             );
         }
         CompletionCommands::Zsh => {
             println!(
-                "#compdef orchestra\n_orchestra() {{ _arguments '1:command:(cluster node network ebpf kubernetes config daemon system completion)' }}\ncompdef _orchestra orchestra"
+                "#compdef orchestra\n_orchestra() {{ _arguments '1:command:(cluster node network ebpf mesh kubernetes config daemon system completion)' }}\ncompdef _orchestra orchestra"
             );
         }
         CompletionCommands::Fish => {
             println!(
-                "# fish completion for orchestra\ncomplete -c orchestra -f -a 'cluster node network ebpf kubernetes config daemon system completion'"
+                "# fish completion for orchestra\ncomplete -c orchestra -f -a 'cluster node network ebpf mesh kubernetes config daemon system completion'"
             );
         }
     }

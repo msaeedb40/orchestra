@@ -162,7 +162,7 @@ fn test_four_cluster_heterogeneous_mesh_end_to_end() {
     }
     assert_eq!(bgpd.rib.loc_rib().len(), 3);
 
-    // Withdraw cluster-d on dejoin.
+    // Withdraw cluster-d on leave.
     bgpd.remove_peer("cluster-d");
     assert_eq!(bgpd.rib.loc_rib().len(), 2);
 
@@ -294,7 +294,7 @@ peerC\t(none)\t192.168.3.10:51820\t10.30.0.0/16\t1700000110\t5120\t6144\t25
             .is_err()
     );
 
-    // 7. Reconcile and dejoin.
+    // 7. Reconcile and leave.
     let mut reconciler = MeshReconciler::new();
     let rec = reconciler.reconcile_once(
         mesh.status().cluster_count,
@@ -306,7 +306,7 @@ peerC\t(none)\t192.168.3.10:51820\t10.30.0.0/16\t1700000110\t5120\t6144\t25
     assert_eq!(rec.tunnels_verified, 6);
     assert_eq!(rec.routes_synced, 2);
 
-    mesh.dejoin_cluster("cluster-d").unwrap();
+    mesh.leave_cluster("cluster-d").unwrap();
     assert_eq!(mesh.status().cluster_count, 3);
     assert_eq!(mesh.status().tunnel_count, 3);
 }

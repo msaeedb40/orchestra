@@ -1,4 +1,6 @@
-//! Mesh desired-vs-actual state reconciliation.
+//! Mesh desired-vs-actual state reconciliation and idempotent teardown.
+
+pub mod cleanup;
 
 use serde::{Deserialize, Serialize};
 

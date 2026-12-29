@@ -492,7 +492,7 @@ pub fn reconcile_mesh_resource(
     let existing_names: Vec<String> = cp.registry.list().iter().map(|c| c.name.clone()).collect();
     for name in existing_names {
         if !desired_names.contains(name.as_str()) {
-            let _ = cp.dejoin_cluster(&name);
+            let _ = cp.leave_cluster(&name);
         }
     }
 

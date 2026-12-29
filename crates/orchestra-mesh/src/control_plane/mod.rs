@@ -211,8 +211,8 @@ impl MeshControlPlane {
         Ok(entry)
     }
 
-    /// Removes a cluster from Orchestra Mesh (`deJoin`).
-    pub fn dejoin_cluster(&mut self, cluster_name: &str) -> Result<MeshClusterEntry, MeshError> {
+    /// Removes a cluster from Orchestra Mesh (`leave`).
+    pub fn leave_cluster(&mut self, cluster_name: &str) -> Result<MeshClusterEntry, MeshError> {
         let removed = self.registry.deregister(cluster_name)?;
         self.identity.revoke_cluster_identity(cluster_name);
         self.trust.revoke_bundle(cluster_name);

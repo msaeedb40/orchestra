@@ -138,9 +138,13 @@ async fn main() {
         .and_then(|v| v.parse().ok())
         .unwrap_or(179);
     control_plane.dataplane.routing.bgpd.local_asn = bgp_local_asn;
+    let shared_bgpd = std::sync::Arc::new(tokio::sync::RwLock::new(
+        control_plane.dataplane.routing.bgpd.clone(),
+    ));
 
     if bgp_enabled {
         let bgp_bind = format!("0.0.0.0:{bgp_port}");
+        let listener_bgpd = shared_bgpd.clone();
         tokio::spawn(async move {
             match tokio::net::TcpListener::bind(&bgp_bind).await {
                 Ok(listener) => {
@@ -149,26 +153,21 @@ async fn main() {
                     );
                     loop {
                         match listener.accept().await {
-                            Ok((mut sock, peer_addr)) => {
+                            Ok((sock, peer_addr)) => {
                                 eprintln!(
                                     "[orchestra-mesh] bgpd accepted peer TCP connection from {peer_addr}"
                                 );
+                                let conn_bgpd = listener_bgpd.clone();
                                 tokio::spawn(async move {
-                                    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-                                    let mut buf = [0u8; 4096];
-                                    while let Ok(n) = sock.read(&mut buf).await {
-                                        if n == 0 {
-                                            break;
-                                        }
-                                        // Respond with RFC 4271 KEEPALIVE header on valid BGP frames.
-                                        if n >= 19
-                                            && let Ok(hdr) = orchestra_mesh::routing::bgpd::messages::encode_header(
-                                                orchestra_mesh::routing::bgpd::messages::BgpMessageType::Keepalive,
-                                                0,
-                                            )
-                                        {
-                                            let _ = sock.write_all(&hdr).await;
-                                        }
+                                    if let Err(e) =
+                                        orchestra_mesh::routing::bgpd::session::serve_inbound_peer(
+                                            sock, peer_addr, conn_bgpd,
+                                        )
+                                        .await
+                                    {
+                                        eprintln!(
+                                            "[orchestra-mesh] bgpd peer session {peer_addr} ended: {e}"
+                                        );
                                     }
                                 });
                             }

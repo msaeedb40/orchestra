@@ -113,6 +113,19 @@ impl TrustManager {
     pub fn get_bundle(&self, cluster_name: &str) -> Option<&TrustBundle> {
         self.bundles.get(cluster_name)
     }
+
+    /// Returns the active public key and, during a rotation grace window, the
+    /// previous key so WireGuard peer reconciliation can rotate with zero downtime.
+    pub fn active_and_grace_keys(&self, cluster_name: &str) -> Option<(&str, Option<&str>)> {
+        let bundle = self.bundles.get(cluster_name)?;
+        if !bundle.trusted {
+            return None;
+        }
+        Some((
+            bundle.public_key.as_str(),
+            bundle.previous_public_key.as_deref(),
+        ))
+    }
 }
 
 fn fnv1a_64(bytes: &[u8]) -> u64 {

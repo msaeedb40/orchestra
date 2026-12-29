@@ -7,6 +7,7 @@ pub mod firewall;
 pub mod hook_probe;
 pub mod pins;
 
+#[cfg(feature = "custom-conntrack")]
 use crate::conntrack::MeshConntrack;
 use crate::error::MeshError;
 use crate::forwarding::ForwardingEngine;
@@ -19,6 +20,7 @@ use std::path::PathBuf;
 pub struct MeshDataPlane {
     pub routing: RoutingManager,
     pub forwarding: ForwardingEngine,
+    #[cfg(feature = "custom-conntrack")]
     pub conntrack: MeshConntrack,
     pub ebpf_programs: ProgramManager,
 }
@@ -57,9 +59,10 @@ impl MeshDataPlane {
         Ok(pin_path)
     }
 
-    /// Detaches all Orchestra-owned mesh hooks and clears routing/conntrack state.
+    /// Detaches all Orchestra-owned mesh hooks and clears routing state.
     pub fn clear(&mut self) {
         self.routing.clear();
+        #[cfg(feature = "custom-conntrack")]
         self.conntrack.clear();
         let orchestra_names: Vec<String> = self
             .ebpf_programs

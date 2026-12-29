@@ -7,6 +7,7 @@ pub mod agent;
 pub mod cluster_registry;
 pub mod community_mesh;
 pub mod connectivity;
+#[cfg(feature = "custom-conntrack")]
 pub mod conntrack;
 pub mod control_plane;
 pub mod crd;
@@ -142,8 +143,8 @@ mod tests {
                 .is_err()
         );
 
-        // deJoin removes cluster-b, its tunnels, routes, and endpoints.
-        mesh.dejoin_cluster("cluster-b").unwrap();
+        // Leaving removes cluster-b, its tunnels, routes, and endpoints.
+        mesh.leave_cluster("cluster-b").unwrap();
         assert_eq!(mesh.status().cluster_count, 1);
         assert_eq!(mesh.status().tunnel_count, 0);
         assert_eq!(mesh.status().route_count, 0);

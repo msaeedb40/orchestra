@@ -1,5 +1,7 @@
 //! Global multi-cluster service discovery (<service>.<namespace>.mesh.local).
 
+pub mod dns;
+
 use crate::error::MeshError;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};

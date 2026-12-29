@@ -725,12 +725,12 @@ impl MeshService for GrpcServer {
     ) -> Result<Response<MeshOperationResponse>, Status> {
         let cluster_name = request.into_inner().cluster_name;
         let mut mesh = self.state.mesh.write().await;
-        mesh.dejoin_cluster(&cluster_name)
+        mesh.leave_cluster(&cluster_name)
             .map_err(|e| Status::not_found(e.to_string()))?;
 
         let _ = self.state.audit.log_action(
             "grpc-client",
-            "mesh.dejoin",
+            "mesh.leave",
             &format!("cluster:{cluster_name}"),
             orchestra_security::AuditOutcome::Allowed,
             serde_json::json!({}),

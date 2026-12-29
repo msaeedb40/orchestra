@@ -9,6 +9,11 @@ homepage.workspace = true
 readme.workspace = true
 rust-version.workspace = true
 
+[features]
+default = []
+# Optional in-process connection tracking (disabled by default per meshskill.md §9).
+custom-conntrack = []
+
 [dependencies]
 tokio = { workspace = true }
 async-trait = { workspace = true }

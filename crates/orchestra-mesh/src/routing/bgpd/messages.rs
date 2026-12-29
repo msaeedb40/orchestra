@@ -99,3 +99,38 @@ pub fn decode_header(header: &[u8]) -> Result<(BgpMessageType, usize), MeshError
     let msg_type = BgpMessageType::from_byte(header[18])?;
     Ok((msg_type, total_len - BGP_HEADER_LEN))
 }
+
+impl BgpMessage {
+    pub fn message_type(&self) -> BgpMessageType {
+        match self {
+            Self::Open { .. } => BgpMessageType::Open,
+            Self::Update(_) => BgpMessageType::Update,
+            Self::Keepalive => BgpMessageType::Keepalive,
+            Self::Notification { .. } => BgpMessageType::Notification,
+        }
+    }
+}
+
+/// Encodes a `BgpMessage` into an RFC 4271 framed buffer (19-byte header + payload).
+/// `Keepalive` frames carry a zero-byte payload per RFC 4271.
+pub fn encode_frame(msg: &BgpMessage) -> Result<Vec<u8>, MeshError> {
+    let payload = match msg {
+        BgpMessage::Keepalive => Vec::new(),
+        _ => serde_json::to_vec(msg)
+            .map_err(|e| MeshError::BgpError(format!("failed to encode BGP payload: {e}")))?,
+    };
+    let header = encode_header(msg.message_type(), payload.len())?;
+    let mut frame = Vec::with_capacity(BGP_HEADER_LEN + payload.len());
+    frame.extend_from_slice(&header);
+    frame.extend_from_slice(&payload);
+    Ok(frame)
+}
+
+/// Decodes a `BgpMessage` from an RFC 4271 message type and payload slice.
+pub fn decode_payload(msg_type: BgpMessageType, payload: &[u8]) -> Result<BgpMessage, MeshError> {
+    match msg_type {
+        BgpMessageType::Keepalive => Ok(BgpMessage::Keepalive),
+        _ => serde_json::from_slice(payload)
+            .map_err(|e| MeshError::BgpError(format!("failed to decode BGP payload: {e}"))),
+    }
+}

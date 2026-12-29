@@ -81,6 +81,74 @@ pub fn apply_mesh_nftables_rules(tunnel_interface: &str) -> Result<(), MeshError
     Ok(())
 }
 
+/// Idempotently removes only Orchestra's `inet orchestra_mesh` nftables table.
+/// Never touches Cilium, Calico, or host firewall tables.
+pub fn delete_mesh_nftables_table() -> Result<(), MeshError> {
+    let script = format!("table inet {ORCHESTRA_NFT_TABLE}\ndelete table inet {ORCHESTRA_NFT_TABLE}\n");
+    let mut child = Command::new("nft")
+        .args(["-f", "-"])
+        .stdin(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| MeshError::DataplaneError(format!("failed to invoke nft: {e}")))?;
+
+    if let Some(stdin) = child.stdin.as_mut() {
+        stdin
+            .write_all(script.as_bytes())
+            .map_err(|e| MeshError::DataplaneError(format!("failed to write nft script: {e}")))?;
+    }
+
+    let output = child
+        .wait_with_output()
+        .map_err(|e| MeshError::DataplaneError(format!("failed waiting on nft: {e}")))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if !stderr.contains("No such file or directory") {
+            return Err(MeshError::DataplaneError(format!(
+                "nft delete failed for {ORCHESTRA_NFT_TABLE}: {}",
+                stderr.trim()
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// A single CIDR-scoped firewall rule rendered into `inet orchestra_mesh`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MeshFirewallPolicyRule {
+    pub src_cidr: String,
+    pub dst_cidr: String,
+    pub allow: bool,
+}
+
+/// Renders `orch_mesh_policy` chain rules scoped solely to `tunnel_interface`.
+/// Supports default-deny enforcement without touching Cilium or Calico tables.
+pub fn render_policy_chain_rules(
+    tunnel_interface: &str,
+    default_deny: bool,
+    rules: &[MeshFirewallPolicyRule],
+) -> Result<String, MeshError> {
+    if !is_orchestra_mesh_interface(tunnel_interface) {
+        return Err(MeshError::DataplaneError(format!(
+            "refusing to generate policy rules for non-Orchestra interface '{tunnel_interface}'"
+        )));
+    }
+    let mut out = String::new();
+    for rule in rules {
+        let verdict = if rule.allow { "accept" } else { "drop" };
+        out.push_str(&format!(
+            "\t\tiifname \"{tunnel_interface}\" ip saddr {} ip daddr {} counter {verdict}\n",
+            rule.src_cidr, rule.dst_cidr
+        ));
+    }
+    if default_deny {
+        out.push_str(&format!(
+            "\t\tiifname \"{tunnel_interface}\" counter drop\n"
+        ));
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -93,5 +161,20 @@ mod tests {
         assert!(script.contains("type nat hook postrouting priority srcnat + 10; policy accept;"));
         assert!(script.contains("oifname \"orch-net0\" counter masquerade"));
         assert!(render_atomic_mesh_nftables_script("cilium_host").is_err());
+    }
+
+    #[test]
+    fn test_render_policy_chain_default_deny() {
+        let rules = vec![MeshFirewallPolicyRule {
+            src_cidr: "10.23.0.0/16".to_string(),
+            dst_cidr: "10.36.0.0/16".to_string(),
+            allow: true,
+        }];
+        let rendered = render_policy_chain_rules("orch-net0", true, &rules).unwrap();
+        assert!(rendered.contains(
+            "iifname \"orch-net0\" ip saddr 10.23.0.0/16 ip daddr 10.36.0.0/16 counter accept"
+        ));
+        assert!(rendered.contains("iifname \"orch-net0\" counter drop"));
+        assert!(render_policy_chain_rules("cali0", true, &rules).is_err());
     }
 }
