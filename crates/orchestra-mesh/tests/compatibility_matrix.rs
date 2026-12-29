@@ -5,11 +5,13 @@
 //! - Cilium -> Calico
 //! - Calico -> Cilium
 //! - Calico -> Calico
+//!
 //! Plus CIDR overlap rejection, eBPF hook protection, idempotent teardown,
 //! and optional `community_mesh` federation isolation.
 
 use ipnet::Ipv4Net;
 use orchestra_core::network::CniPlugin;
+use orchestra_mesh::MeshControlPlane;
 use orchestra_mesh::community_mesh::{
     DomainRoutePolicy, FederationCoordinator, FederationGateway, MeshDomain, MeshDomainProvider,
     reconcile_federation,
@@ -24,7 +26,6 @@ use orchestra_mesh::reconciliation::cleanup::teardown_network_resources;
 use orchestra_mesh::service_discovery::MeshEndpoint;
 use orchestra_mesh::service_discovery::dns::build_dns_response;
 use orchestra_mesh::tunnel::wireguard::WireGuardPeerSpec;
-use orchestra_mesh::MeshControlPlane;
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Mutex;
 
@@ -48,10 +49,19 @@ impl NetworkBackend for RecordingBackend {
         Ok(())
     }
     fn delete_rule(&self, destination: Ipv4Net) -> Result<(), MeshError> {
-        self.deleted.lock().unwrap().push(format!("rule:{destination}"));
+        self.deleted
+            .lock()
+            .unwrap()
+            .push(format!("rule:{destination}"));
         Ok(())
     }
-    fn ensure_wireguard_interface(&self, _: &str, _: u16, _: &str, _: u16) -> Result<(), MeshError> {
+    fn ensure_wireguard_interface(
+        &self,
+        _: &str,
+        _: u16,
+        _: &str,
+        _: u16,
+    ) -> Result<(), MeshError> {
         Ok(())
     }
     fn delete_wireguard_interface(&self, iface: &str) -> Result<(), MeshError> {
@@ -87,10 +97,34 @@ fn test_four_directional_cni_matrix_routes_policy_and_dns() {
     mesh.init().unwrap();
 
     let cluster_defs = [
-        ("cilium-1", CniPlugin::Cilium, "10.10.0.0/16", "10.96.0.0/16", [172, 18, 0, 11]),
-        ("cilium-2", CniPlugin::Cilium, "10.11.0.0/16", "10.97.0.0/16", [172, 18, 0, 12]),
-        ("calico-1", CniPlugin::Calico, "10.20.0.0/16", "10.98.0.0/16", [172, 19, 0, 21]),
-        ("calico-2", CniPlugin::Calico, "10.21.0.0/16", "10.99.0.0/16", [172, 19, 0, 22]),
+        (
+            "cilium-1",
+            CniPlugin::Cilium,
+            "10.10.0.0/16",
+            "10.96.0.0/16",
+            [172, 18, 0, 11],
+        ),
+        (
+            "cilium-2",
+            CniPlugin::Cilium,
+            "10.11.0.0/16",
+            "10.97.0.0/16",
+            [172, 18, 0, 12],
+        ),
+        (
+            "calico-1",
+            CniPlugin::Calico,
+            "10.20.0.0/16",
+            "10.98.0.0/16",
+            [172, 19, 0, 21],
+        ),
+        (
+            "calico-2",
+            CniPlugin::Calico,
+            "10.21.0.0/16",
+            "10.99.0.0/16",
+            [172, 19, 0, 22],
+        ),
     ];
 
     for (name, cni, pod_cidr, svc_cidr, ip) in cluster_defs {

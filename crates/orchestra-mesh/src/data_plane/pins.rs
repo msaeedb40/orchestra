@@ -87,10 +87,7 @@ pub fn cleanup_pin_dirs_under(base_root: &Path) -> Result<usize, MeshError> {
             continue;
         }
         let entries = fs::read_dir(&dir).map_err(|e| {
-            MeshError::DataplaneError(format!(
-                "failed to read BPF pin dir {}: {e}",
-                dir.display()
-            ))
+            MeshError::DataplaneError(format!("failed to read BPF pin dir {}: {e}", dir.display()))
         })?;
         for entry in entries.flatten() {
             let path = entry.path();

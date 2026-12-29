@@ -27,7 +27,9 @@ pub fn fetch_peer_public_key(peer_ip: IpAddr, port: u16) -> Result<String, MeshE
     let addr = SocketAddr::new(peer_ip, port);
     let timeout = Duration::from_secs(2);
     let mut stream = TcpStream::connect_timeout(&addr, timeout).map_err(|e| {
-        MeshError::TunnelError(format!("failed to connect to peer pubkey endpoint {addr}: {e}"))
+        MeshError::TunnelError(format!(
+            "failed to connect to peer pubkey endpoint {addr}: {e}"
+        ))
     })?;
     let _ = stream.set_read_timeout(Some(timeout));
     let _ = stream.set_write_timeout(Some(timeout));

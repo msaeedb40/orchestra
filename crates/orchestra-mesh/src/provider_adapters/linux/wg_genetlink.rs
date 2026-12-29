@@ -45,7 +45,7 @@ fn push_nla(buf: &mut Vec<u8>, nla_type: u16, payload: &[u8]) {
     buf.resize(buf.len() + pad, 0);
 }
 
-fn finalize_nlmsg(buf: &mut Vec<u8>, msg_type: u16, flags: u16, seq: u32) {
+fn finalize_nlmsg(buf: &mut [u8], msg_type: u16, flags: u16, seq: u32) {
     let total_len = buf.len() as u32;
     buf[0..4].copy_from_slice(&total_len.to_ne_bytes());
     buf[4..6].copy_from_slice(&msg_type.to_ne_bytes());
@@ -84,12 +84,7 @@ pub fn build_wg_get_device_msg(
     let mut cstr = interface.as_bytes().to_vec();
     cstr.push(0);
     push_nla(&mut buf, WGDEVICE_A_IFNAME, &cstr);
-    finalize_nlmsg(
-        &mut buf,
-        family_id,
-        NLM_F_REQUEST | NLM_F_DUMP,
-        seq,
-    );
+    finalize_nlmsg(&mut buf, family_id, NLM_F_REQUEST | NLM_F_DUMP, seq);
     Ok(buf)
 }
 
@@ -119,12 +114,7 @@ pub fn build_wg_set_device_msg(
     if let Some(key) = private_key {
         push_nla(&mut buf, WGDEVICE_A_PRIVATE_KEY, &key);
     }
-    finalize_nlmsg(
-        &mut buf,
-        family_id,
-        NLM_F_REQUEST | NLM_F_ACK,
-        seq,
-    );
+    finalize_nlmsg(&mut buf, family_id, NLM_F_REQUEST | NLM_F_ACK, seq);
     Ok(buf)
 }
 
@@ -154,7 +144,10 @@ mod tests {
         let fam_msg = build_get_family_id_msg(1, WG_GENL_NAME);
         let len = u32::from_ne_bytes(fam_msg[0..4].try_into().unwrap()) as usize;
         assert_eq!(len, fam_msg.len());
-        assert_eq!(u16::from_ne_bytes(fam_msg[4..6].try_into().unwrap()), GENL_ID_CTRL);
+        assert_eq!(
+            u16::from_ne_bytes(fam_msg[4..6].try_into().unwrap()),
+            GENL_ID_CTRL
+        );
 
         assert!(build_wg_get_device_msg(25, 2, "cilium_host").is_err());
         assert!(build_wg_set_device_msg(25, 2, "cali0", Some(51820), None).is_err());

@@ -84,7 +84,8 @@ pub fn apply_mesh_nftables_rules(tunnel_interface: &str) -> Result<(), MeshError
 /// Idempotently removes only Orchestra's `inet orchestra_mesh` nftables table.
 /// Never touches Cilium, Calico, or host firewall tables.
 pub fn delete_mesh_nftables_table() -> Result<(), MeshError> {
-    let script = format!("table inet {ORCHESTRA_NFT_TABLE}\ndelete table inet {ORCHESTRA_NFT_TABLE}\n");
+    let script =
+        format!("table inet {ORCHESTRA_NFT_TABLE}\ndelete table inet {ORCHESTRA_NFT_TABLE}\n");
     let mut child = Command::new("nft")
         .args(["-f", "-"])
         .stdin(Stdio::piped())

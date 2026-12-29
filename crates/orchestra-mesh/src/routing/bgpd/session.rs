@@ -33,10 +33,7 @@ pub async fn read_bgp_message(stream: &mut TcpStream) -> Result<Option<BgpMessag
 }
 
 /// Writes a single RFC 4271-framed `BgpMessage` to `stream`.
-pub async fn write_bgp_message(
-    stream: &mut TcpStream,
-    msg: &BgpMessage,
-) -> Result<(), MeshError> {
+pub async fn write_bgp_message(stream: &mut TcpStream, msg: &BgpMessage) -> Result<(), MeshError> {
     let frame = encode_frame(msg)?;
     stream
         .write_all(&frame)

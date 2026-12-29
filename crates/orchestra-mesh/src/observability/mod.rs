@@ -159,11 +159,7 @@ pub async fn serve_metrics(bind_addr: &str, metrics: MeshMetrics) -> std::io::Re
                 )
             } else if req.starts_with("GET /wireguard/pubkey") {
                 match metrics.wireguard_pubkey() {
-                    Some(pk) => (
-                        "200 OK",
-                        "text/plain; charset=utf-8",
-                        format!("{pk}\n"),
-                    ),
+                    Some(pk) => ("200 OK", "text/plain; charset=utf-8", format!("{pk}\n")),
                     None => (
                         "503 Service Unavailable",
                         "text/plain; charset=utf-8",

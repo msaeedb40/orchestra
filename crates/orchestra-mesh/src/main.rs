@@ -4,11 +4,11 @@ use ipnet::Ipv4Net;
 use orchestra_core::network::CniPlugin;
 use orchestra_mesh::agent::{MeshAgent, MeshAgentConfig};
 use orchestra_mesh::control_plane::MeshControlPlane;
-use orchestra_mesh::data_plane::firewall::{ORCHESTRA_NFT_TABLE, apply_mesh_nftables_rules};
 use orchestra_mesh::crd::{
     InClusterConfig, InClusterCurlClient, MeshCrdClient, load_mesh_from_json_file,
     reconcile_from_client, reconcile_mesh_resource, reconcile_meshvips_from_client,
 };
+use orchestra_mesh::data_plane::firewall::{ORCHESTRA_NFT_TABLE, apply_mesh_nftables_rules};
 use orchestra_mesh::encryption::WireGuardKeyPair;
 use orchestra_mesh::observability::{MeshMetrics, emit_audit_event, serve_metrics};
 use orchestra_mesh::provider_adapters::linux::capabilities::preflight_wireguard;

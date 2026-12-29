@@ -77,12 +77,7 @@ mod tests {
     }
 
     impl NetworkBackend for MockBackend {
-        fn ensure_route(
-            &self,
-            _: Ipv4Net,
-            _: &str,
-            _: Option<IpAddr>,
-        ) -> Result<(), MeshError> {
+        fn ensure_route(&self, _: Ipv4Net, _: &str, _: Option<IpAddr>) -> Result<(), MeshError> {
             Ok(())
         }
         fn delete_route(&self, destination: Ipv4Net, iface: &str) -> Result<(), MeshError> {
@@ -115,7 +110,11 @@ mod tests {
             self.ops.lock().unwrap().push(format!("del-iface:{iface}"));
             Ok(())
         }
-        fn configure_wireguard_peer(&self, _: &str, _: &WireGuardPeerSpec) -> Result<(), MeshError> {
+        fn configure_wireguard_peer(
+            &self,
+            _: &str,
+            _: &WireGuardPeerSpec,
+        ) -> Result<(), MeshError> {
             Ok(())
         }
         fn remove_wireguard_peer(&self, _: &str, _: &str) -> Result<(), MeshError> {
@@ -131,8 +130,7 @@ mod tests {
         assert!(teardown_network_resources(&backend, "cilium_host", &[cidr], &[cidr]).is_err());
         assert!(teardown_network_resources(&backend, "cali0", &[cidr], &[cidr]).is_err());
 
-        let report =
-            teardown_network_resources(&backend, "orch-net0", &[cidr], &[cidr]).unwrap();
+        let report = teardown_network_resources(&backend, "orch-net0", &[cidr], &[cidr]).unwrap();
         assert_eq!(report.routes_removed, 1);
         assert_eq!(report.rules_removed, 1);
         assert!(report.interface_deleted);

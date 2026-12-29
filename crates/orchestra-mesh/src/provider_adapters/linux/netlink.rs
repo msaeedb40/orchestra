@@ -57,7 +57,7 @@ fn push_attr(buf: &mut Vec<u8>, rta_type: u16, value: &[u8]) {
     buf.resize(buf.len() + pad, 0);
 }
 
-fn finalize_nlmsg(buf: &mut Vec<u8>, msg_type: u16, flags: u16, seq: u32) {
+fn finalize_nlmsg(buf: &mut [u8], msg_type: u16, flags: u16, seq: u32) {
     let total_len = buf.len() as u32;
     buf[0..4].copy_from_slice(&total_len.to_ne_bytes());
     buf[4..6].copy_from_slice(&msg_type.to_ne_bytes());
@@ -134,7 +134,11 @@ pub fn build_rule_msg(msg_type: u16, flags: u16, seq: u32, destination: Ipv4Net)
     buf.extend_from_slice(&0u32.to_ne_bytes()); // flags
 
     push_attr(&mut buf, FRA_TABLE, &ORCHESTRA_ROUTE_TABLE.to_ne_bytes());
-    push_attr(&mut buf, FRA_PRIORITY, &ORCHESTRA_RULE_PRIORITY.to_ne_bytes());
+    push_attr(
+        &mut buf,
+        FRA_PRIORITY,
+        &ORCHESTRA_RULE_PRIORITY.to_ne_bytes(),
+    );
     push_attr(&mut buf, FRA_DST, &destination.addr().octets());
 
     finalize_nlmsg(&mut buf, msg_type, flags, seq);
@@ -243,9 +247,8 @@ fn resolve_orchestra_ifindex(interface: &str) -> Result<u32, MeshError> {
             "refusing Netlink operation on non-Orchestra interface '{interface}'"
         )));
     }
-    let cname = std::ffi::CString::new(interface).map_err(|_| {
-        MeshError::BgpError(format!("invalid interface name '{interface}'"))
-    })?;
+    let cname = std::ffi::CString::new(interface)
+        .map_err(|_| MeshError::BgpError(format!("invalid interface name '{interface}'")))?;
     let idx = unsafe { libc::if_nametoindex(cname.as_ptr()) };
     if idx == 0 {
         return Err(MeshError::BgpError(format!(
@@ -328,7 +331,10 @@ mod tests {
         );
         let len = u32::from_ne_bytes(msg[0..4].try_into().unwrap()) as usize;
         assert_eq!(len, msg.len());
-        assert_eq!(u16::from_ne_bytes(msg[4..6].try_into().unwrap()), RTM_NEWROUTE);
+        assert_eq!(
+            u16::from_ne_bytes(msg[4..6].try_into().unwrap()),
+            RTM_NEWROUTE
+        );
         assert_eq!(u32::from_ne_bytes(msg[8..12].try_into().unwrap()), 42);
         // rtm_family = AF_INET, rtm_dst_len = 16, rtm_table = 200
         assert_eq!(msg[NLMSG_HDRLEN], AF_INET);
@@ -348,7 +354,10 @@ mod tests {
         );
         let len = u32::from_ne_bytes(msg[0..4].try_into().unwrap()) as usize;
         assert_eq!(len, msg.len());
-        assert_eq!(u16::from_ne_bytes(msg[4..6].try_into().unwrap()), RTM_NEWRULE);
+        assert_eq!(
+            u16::from_ne_bytes(msg[4..6].try_into().unwrap()),
+            RTM_NEWRULE
+        );
         assert_eq!(msg[NLMSG_HDRLEN], AF_INET);
         assert_eq!(msg[NLMSG_HDRLEN + 1], 32);
         assert_eq!(msg[NLMSG_HDRLEN + 4], ORCHESTRA_ROUTE_TABLE as u8);
