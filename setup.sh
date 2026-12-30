@@ -21,6 +21,7 @@
 #   --no-ebpf       Skip eBPF kernel program build (faster for dev)
 #   --daemon-image  Build orchestra-daemon:1.1 container image
 #   --mesh-image    Build orchestra-mesh:1.1 container image
+#   --with-frr      Include optional FRRouting (bgpd) package in orchestra-mesh image
 #   --load-images   Load orchestra-daemon and orchestra-mesh images into nodes (scripts/load-images.sh)
 #   --cluster <NAME> Target cluster filter for --load-images
 #   --uninstall     Uninstall Orchestra (scripts/uninstall_orchestra.sh)
@@ -57,6 +58,7 @@ DO_INSTALL_CNI=0
 DO_EBPF=1
 DO_DAEMON_IMAGE=0
 DO_MESH_IMAGE=0
+DO_MESH_WITH_FRR=0
 DO_NODE_IMAGE=0
 DO_LOAD_IMAGES=0
 CLUSTER_FILTER=""
@@ -125,6 +127,11 @@ while [[ $# -gt 0 ]]; do
             ;;
         --mesh-image)
             DO_MESH_IMAGE=1
+            shift
+            ;;
+        --with-frr)
+            DO_MESH_IMAGE=1
+            DO_MESH_WITH_FRR=1
             shift
             ;;
         --load-images)
@@ -221,8 +228,13 @@ build_daemon_image() {
 
 build_mesh_image() {
     if [[ $DO_MESH_IMAGE -eq 1 ]]; then
-        info "Building mesh container image orchestra-mesh:1.1..."
-        "${ROOT_DIR}/scripts/build_mesh.sh" --image
+        if [[ $DO_MESH_WITH_FRR -eq 1 ]]; then
+            info "Building mesh container image orchestra-mesh:1.1 (with FRR)..."
+            "${ROOT_DIR}/scripts/build_mesh.sh" --image --with-frr
+        else
+            info "Building mesh container image orchestra-mesh:1.1..."
+            "${ROOT_DIR}/scripts/build_mesh.sh" --image
+        fi
     fi
 }
 
