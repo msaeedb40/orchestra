@@ -9,9 +9,14 @@ use orchestra_mesh::crd::meshvip::{
     MeshVipPortSpec, MeshVipResource, MeshVipServiceSpec, MeshVipSpec, MeshVipWireGuardSpec,
     reconcile_mesh_vip,
 };
+use orchestra_mesh::data_plane::firewall::{
+    ORCHESTRA_NFT_TABLE, render_atomic_mesh_nftables_script,
+};
+use orchestra_mesh::data_plane::firewall::{ORCHESTRA_NFT_TABLE, render_atomic_mesh_nftables_script};
 use orchestra_mesh::health::HealthState;
 use orchestra_mesh::policy::{MeshAccessPolicy, PolicyAction};
 use orchestra_mesh::provider_adapters::calico::validation::validate_calico_bgp_port;
+use orchestra_mesh::routing::{BgpEngine, FrrConfig, FrrEngine};
 use orchestra_mesh::service_discovery::MeshEndpoint;
 use orchestra_mesh::service_discovery::dns::{build_dns_response, is_mesh_local_domain};
 use orchestra_mesh::tunnel::wireguard::{compute_tunnel_mtu, validate_no_endpoint_recursion};
@@ -266,4 +271,58 @@ fn test_orchestra_system_services_reachable_across_cilium_and_calico() {
         Ipv4Addr::new(10, 36, 2, 20),
     );
     assert!(path.symmetric, "expected symmetric path: {}", path.reason);
+
+    // Local access from each cluster to its own orchestra-system API VIP.
+    let r_local_c0 =
+        build_dns_response(&q_c0, &mesh.discovery, "mycluster0", &mesh.health, 30).unwrap();
+    assert_eq!(&r_local_c0[r_local_c0.len() - 4..], &[10, 201, 0, 50]);
+    let r_local_c1 =
+        build_dns_response(&q_c1, &mesh.discovery, "mycluster1", &mesh.health, 30).unwrap();
+    assert_eq!(&r_local_c1[r_local_c1.len() - 4..], &[10, 201, 0, 51]);
+
+    // Isolated nftables forwarding script scoped strictly to `inet orchestra_mesh` on `orch-net0`.
+    let nft = render_atomic_mesh_nftables_script("orch-net0").unwrap();
+    assert!(nft.contains(&format!("table inet {ORCHESTRA_NFT_TABLE}")));
+    assert!(nft.contains("iifname \"orch-net0\" counter accept"));
+    assert!(nft.contains("oifname \"orch-net0\" counter accept"));
+
+    // FRR engine config rendering with /32 VIP prefixes on isolated port 1790.
+    let mut frr = FrrEngine::new(FrrConfig {
+        local_asn: 64512,
+        router_id: IpAddr::V4(Ipv4Addr::new(172, 24, 0, 3)),
+        listen_port: 1790,
+        ..Default::default()
+    })
+    .unwrap();
+    frr.advertise_local_prefix(
+        "10.201.0.50/32".parse().unwrap(),
+        IpAddr::V4(Ipv4Addr::new(172, 24, 0, 3)),
+        "orch-net0",
+    );
+    frr.add_peer(
+        "mycluster1",
+        64513,
+        IpAddr::V4(Ipv4Addr::new(172, 24, 0, 4)),
+        "orch-net0",
+        None,
+        vec![
+            "10.36.0.0/16".parse().unwrap(),
+            "10.201.0.51/32".parse().unwrap(),
+        ],
+    );
+    let frr_conf = frr.render_config();
+    assert!(frr_conf.contains("bgp listen-port 1790"));
+    assert!(frr_conf.contains("network 10.201.0.50/32"));
+    assert!(frr_conf.contains("permit 10.201.0.51/32"));
+
+    // Readiness reflects Unhealthy peer when mycluster1 drops.
+    assert!(mesh.health.readiness_summary().ready);
+    mesh.health
+        .record_cluster_health("mycluster1", HealthState::Unhealthy, 0);
+    let degraded = mesh.health.readiness_summary();
+    assert!(!degraded.ready);
+    assert_eq!(degraded.unhealthy_clusters, 1);
+    let r_down =
+        build_dns_response(&q_c1, &mesh.discovery, "mycluster0", &mesh.health, 30).unwrap();
+    assert_eq!(r_down[3] & 0x0F, 3); // RCODE_NXDOMAIN when only endpoint cluster is unhealthy
 }
