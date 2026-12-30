@@ -44,6 +44,13 @@ spec:
                 enabled:
                   type: boolean
                   description: Enables or disables Orchestra Mesh reconciliation, tunnels, and routes.
+                disconnectPolicy:
+                  type: string
+                  enum:
+                    - retain-last-known-good
+                    - withdraw-on-timeout
+                  default: retain-last-known-good
+                  description: Data-plane behavior when the Mesh Controller is temporarily unreachable.
                 transport:
                   type: object
                   description: Encrypted inter-cluster tunnel transport configuration.
@@ -180,7 +187,7 @@ spec:
                                   description: Name of the imported service.
                 routing:
                   type: object
-                  description: Cross-cluster routing topology and native BGP peering configuration.
+                  description: Cross-cluster routing topology and isolated FRR BGP peering configuration.
                   properties:
                     mode:
                       type: string
@@ -189,6 +196,13 @@ spec:
                         - HubSpoke
                       default: FullMesh
                       description: Inter-cluster routing topology mode (FullMesh or HubSpoke).
+                    topology:
+                      type: string
+                      enum:
+                        - gateway
+                        - distributed
+                      default: gateway
+                      description: Peer placement topology for WireGuard tunnels and BGP sessions.
                     localPreference:
                       type: boolean
                       default: true
@@ -199,12 +213,19 @@ spec:
                       description: Automatically discovers and reconciles remote cluster Pod CIDR routes.
                     bgp:
                       type: object
-                      description: Native Orchestra Rust BGP daemon peering settings (isolated from Calico BGP).
+                      description: Isolated Orchestra FRR BGP daemon peering settings (isolated from Calico BGP).
                       properties:
                         enabled:
                           type: boolean
                           default: true
-                          description: Enables native Orchestra BGP peering and route exchange.
+                          description: Enables Orchestra BGP peering and route exchange.
+                        engine:
+                          type: string
+                          enum:
+                            - frr
+                            - native-bgpd
+                          default: frr
+                          description: BGP routing engine (isolated FRRouting bgpd).
                         localASN:
                           type: integer
                           minimum: 1
@@ -221,8 +242,8 @@ spec:
                           type: integer
                           minimum: 1
                           maximum: 65535
-                          default: 179
-                          description: TCP port used for BGP peering sessions.
+                          default: 1790
+                          description: Dedicated TCP port used for BGP peering sessions (avoids Calico port 179).
                 serviceDiscovery:
                   type: object
                   description: Global multi-cluster DNS service discovery settings.

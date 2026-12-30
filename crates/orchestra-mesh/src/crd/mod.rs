@@ -61,6 +61,8 @@ pub struct MeshMetadata {
 #[serde(rename_all = "camelCase")]
 pub struct MeshSpec {
     pub enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disconnect_policy: Option<String>,
     #[serde(default)]
     pub transport: MeshTransportSpec,
     #[serde(default)]
@@ -170,6 +172,8 @@ pub struct MeshServiceRef {
 pub struct MeshRoutingBgpSpec {
     #[serde(default = "default_true")]
     pub enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engine: Option<String>,
     #[serde(default, rename = "localASN", alias = "localAsn")]
     pub local_asn: u32,
     #[serde(default, rename = "peerASN", alias = "peerAsn")]
@@ -183,6 +187,8 @@ pub struct MeshRoutingBgpSpec {
 pub struct MeshRoutingSpec {
     #[serde(default = "default_routing_mode")]
     pub mode: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topology: Option<String>,
     #[serde(default = "default_true")]
     pub local_preference: bool,
     #[serde(default = "default_true")]
@@ -195,6 +201,7 @@ impl Default for MeshRoutingSpec {
     fn default() -> Self {
         Self {
             mode: default_routing_mode(),
+            topology: None,
             local_preference: true,
             automatic_route_discovery: true,
             bgp: None,
