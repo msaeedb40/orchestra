@@ -12,7 +12,6 @@ use orchestra_mesh::crd::meshvip::{
 use orchestra_mesh::data_plane::firewall::{
     ORCHESTRA_NFT_TABLE, render_atomic_mesh_nftables_script,
 };
-use orchestra_mesh::data_plane::firewall::{ORCHESTRA_NFT_TABLE, render_atomic_mesh_nftables_script};
 use orchestra_mesh::health::HealthState;
 use orchestra_mesh::policy::{MeshAccessPolicy, PolicyAction};
 use orchestra_mesh::provider_adapters::calico::validation::validate_calico_bgp_port;
