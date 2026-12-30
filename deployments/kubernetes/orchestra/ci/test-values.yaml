@@ -36,13 +36,16 @@ mesh:
       tunnelInterface: "orch-net0"
     routing:
       mode: FullMesh
+      topology: "gateway"
       localPreference: true
       automaticRouteDiscovery: true
       bgp:
         enabled: true
+        engine: "native-bgpd"
         localASN: 64512
         peerASN: 64513
-        port: 179
+        port: 1790
+    disconnectPolicy: "retain-last-known-good"
     security:
       trustDomain: "mesh.local"
       mutualTLS: true
