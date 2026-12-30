@@ -148,6 +148,7 @@ pub fn ensure_interface(
 /// Adds or updates a peer on an Orchestra-owned WireGuard interface.
 pub fn configure_peer(interface: &str, peer: &WireGuardPeerSpec) -> Result<(), MeshError> {
     validate_orchestra_interface(interface)?;
+    validate_no_endpoint_recursion(peer.endpoint.ip(), &peer.allowed_ips)?;
     let allowed = peer.allowed_ips.join(",");
     let endpoint = peer.endpoint.to_string();
     let keepalive = peer.persistent_keepalive.unwrap_or(25).to_string();
@@ -296,4 +297,74 @@ fn run_ip(args: &[&str]) -> Result<(), MeshError> {
         )));
     }
     Ok(())
+}
+
+/// Computes a safe WireGuard tunnel MTU from the underlay interface MTU.
+///
+/// Accounts for IPv4 (60B) or IPv6 (80B) WireGuard encapsulation overhead.
+pub fn compute_tunnel_mtu(underlay_mtu: u16, is_ipv6_underlay: bool) -> Result<u16, MeshError> {
+    let overhead: u16 = if is_ipv6_underlay { 80 } else { 60 };
+    let min_mtu: u16 = if is_ipv6_underlay { 1280 } else { 576 };
+    let tunnel_mtu = underlay_mtu.saturating_sub(overhead);
+    if tunnel_mtu < min_mtu {
+        return Err(MeshError::TunnelError(format!(
+            "underlay MTU {underlay_mtu} yields invalid WireGuard MTU {tunnel_mtu} (minimum {min_mtu})"
+        )));
+    }
+    Ok(tunnel_mtu)
+}
+
+/// Rejects `AllowedIPs` entries that capture the peer's own underlay endpoint IP
+/// (which would cause tunnel routing recursion).
+pub fn validate_no_endpoint_recursion(
+    endpoint_ip: IpAddr,
+    allowed_ips: &[String],
+) -> Result<(), MeshError> {
+    for raw in allowed_ips {
+        let net: ipnet::IpNet = raw.parse().map_err(|e| {
+            MeshError::TunnelError(format!("invalid AllowedIPs CIDR '{raw}': {e}"))
+        })?;
+        if net.contains(&endpoint_ip) {
+            return Err(MeshError::TunnelError(format!(
+                "AllowedIPs entry '{net}' captures peer underlay endpoint {endpoint_ip} (route recursion)"
+            )));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::{Ipv4Addr, Ipv6Addr};
+
+    #[test]
+    fn test_compute_tunnel_mtu_ipv4_and_ipv6() {
+        assert_eq!(compute_tunnel_mtu(1500, false).unwrap(), 1440);
+        assert_eq!(compute_tunnel_mtu(1500, true).unwrap(), 1420);
+        assert!(compute_tunnel_mtu(600, false).is_err());
+        assert!(compute_tunnel_mtu(1300, true).is_err());
+    }
+
+    #[test]
+    fn test_validate_no_endpoint_recursion_dual_stack() {
+        let v4_ep = IpAddr::V4(Ipv4Addr::new(172, 19, 0, 2));
+        assert!(
+            validate_no_endpoint_recursion(v4_ep, &["10.245.0.0/16".to_string()]).is_ok()
+        );
+        assert!(
+            validate_no_endpoint_recursion(v4_ep, &["172.19.0.0/16".to_string()]).is_err()
+        );
+        assert!(
+            validate_no_endpoint_recursion(v4_ep, &["0.0.0.0/0".to_string()]).is_err()
+        );
+
+        let v6_ep = IpAddr::V6(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 2));
+        assert!(
+            validate_no_endpoint_recursion(v6_ep, &["fd00:1::/64".to_string()]).is_ok()
+        );
+        assert!(
+            validate_no_endpoint_recursion(v6_ep, &["2001:db8::/32".to_string()]).is_err()
+        );
+    }
 }

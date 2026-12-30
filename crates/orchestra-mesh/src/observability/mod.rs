@@ -14,6 +14,8 @@ pub struct MeshMetricsSnapshot {
     pub reconcile_total: u64,
     pub reconcile_errors_total: u64,
     pub last_reconcile_duration_ms: u64,
+    pub policy_denies_total: u64,
+    pub dns_queries_total: u64,
     pub bgp_status_json: String,
     pub wireguard_pubkey: String,
 }
@@ -41,6 +43,12 @@ impl MeshMetricsSnapshot {
                 "# HELP orchestra_mesh_reconcile_duration_ms Last reconciliation duration in ms.\n",
                 "# TYPE orchestra_mesh_reconcile_duration_ms gauge\n",
                 "orchestra_mesh_reconcile_duration_ms {}\n",
+                "# HELP orchestra_mesh_policy_denies_total Total cross-cluster policy denials.\n",
+                "# TYPE orchestra_mesh_policy_denies_total counter\n",
+                "orchestra_mesh_policy_denies_total {}\n",
+                "# HELP orchestra_mesh_dns_queries_total Total mesh.local DNS queries handled.\n",
+                "# TYPE orchestra_mesh_dns_queries_total counter\n",
+                "orchestra_mesh_dns_queries_total {}\n",
             ),
             self.connected_clusters,
             self.active_tunnels,
@@ -48,6 +56,8 @@ impl MeshMetricsSnapshot {
             self.reconcile_total,
             self.reconcile_errors_total,
             self.last_reconcile_duration_ms,
+            self.policy_denies_total,
+            self.dns_queries_total,
         )
     }
 }
@@ -83,6 +93,18 @@ impl MeshMetrics {
         if let Ok(mut g) = self.inner.write() {
             g.reconcile_total += 1;
             g.reconcile_errors_total += 1;
+        }
+    }
+
+    pub fn record_policy_deny(&self) {
+        if let Ok(mut g) = self.inner.write() {
+            g.policy_denies_total += 1;
+        }
+    }
+
+    pub fn record_dns_query(&self) {
+        if let Ok(mut g) = self.inner.write() {
+            g.dns_queries_total += 1;
         }
     }
 

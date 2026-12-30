@@ -36,6 +36,10 @@ pub struct MeshVipMetadata {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub namespace: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource_version: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub finalizers: Vec<String>,
 }
 
 /// Desired state for a cross-cluster VIP pool (`MeshVIP.spec`).
@@ -675,6 +679,7 @@ mod tests {
             metadata: MeshVipMetadata {
                 name: "test-vip".to_string(),
                 namespace: Some("orchestra-system".to_string()),
+                ..Default::default()
             },
             spec: MeshVipSpec {
                 enabled: true,

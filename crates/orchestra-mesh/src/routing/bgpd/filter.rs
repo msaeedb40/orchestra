@@ -43,6 +43,11 @@ impl RouteFilter {
         self.policies.remove(peer_cluster);
     }
 
+    /// Returns the configured route policy for `peer_cluster`, if present.
+    pub fn peer_policy(&self, peer_cluster: &str) -> Option<&PeerRoutePolicy> {
+        self.policies.get(peer_cluster)
+    }
+
     /// Authenticates an incoming BGP OPEN from `peer_cluster`.
     pub fn authenticate_peer(
         &self,

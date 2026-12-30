@@ -48,3 +48,24 @@ pub fn validate_calico_compatibility() -> CompatibilityReport {
 
     report
 }
+
+/// Rejects running Orchestra Mesh BGP on Calico's standard BGP port (179).
+pub fn validate_calico_bgp_port(orchestra_bgp_port: u16) -> Result<(), String> {
+    if orchestra_bgp_port == 179 {
+        return Err(
+            "Orchestra Mesh BGP port 179 collides with Calico's default BGP port; use a dedicated port (e.g. 1790)".to_string(),
+        );
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_calico_bgp_port_collision_guard() {
+        assert!(validate_calico_bgp_port(179).is_err());
+        assert!(validate_calico_bgp_port(1790).is_ok());
+    }
+}

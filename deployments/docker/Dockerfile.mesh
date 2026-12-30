@@ -77,6 +77,7 @@ LABEL org.opencontainers.image.title="Orchestra Mesh Agent" \
       org.opencontainers.image.source="https://github.com/msaeedb40/orchestra" \
       org.opencontainers.image.licenses="Apache-2.0"
 
+ARG INSTALL_FRR=false
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update \
@@ -86,6 +87,9 @@ RUN apt-get update \
         iproute2 \
         nftables \
         wireguard-tools \
+    && if [ "${INSTALL_FRR}" = "true" ]; then \
+        apt-get install -y --no-install-recommends frr; \
+    fi \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder-mesh /buildmesh/target/release/orchestra-mesh /usr/local/bin/orchestra-mesh

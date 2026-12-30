@@ -1,0 +1,590 @@
+//! Optional FRRouting (`bgpd`) engine adapter for Orchestra Mesh.
+//!
+//! Operates strictly with Orchestra-owned configuration, PID, and `vtysh`
+//! socket paths so it never touches Calico, Cilium, or host-default FRR
+//! daemons under `/etc/frr` or `/var/run/frr`.
+
+pub mod runtime;
+
+pub use runtime::{FrrProcessState, FrrSupervisor};
+
+use crate::error::MeshError;
+use crate::provider_adapters::linux::backend::NetworkBackend;
+use crate::provider_adapters::linux::interfaces::is_orchestra_mesh_interface;
+use crate::provider_adapters::linux::routes::ORCHESTRA_ROUTE_TABLE;
+use crate::routing::bgpd::filter::{PeerRoutePolicy, RouteFilter};
+use crate::routing::bgpd::fsm::{BgpEvent, BgpState, transition};
+use crate::routing::bgpd::messages::{BgpMessage, BgpUpdate};
+use crate::routing::bgpd::rib::{BgpRib, BgpRouteEntry};
+use crate::routing::bgpd::{BgpPeer, BgpStatusSnapshot};
+use crate::routing::engine::{BgpEngine, BgpEngineKind};
+use ipnet::Ipv4Net;
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+use std::fmt::Write as _;
+use std::net::{IpAddr, Ipv4Addr};
+
+/// Default Orchestra-isolated FRR directory (avoids `/etc/frr` and `/var/run/frr`).
+pub const ORCHESTRA_FRR_DIR: &str = "/run/orchestra/mesh/frr";
+
+/// Configuration for an isolated Orchestra-managed FRR `bgpd` instance.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FrrConfig {
+    pub local_asn: u32,
+    pub router_id: IpAddr,
+    /// Non-default BGP listen port to avoid collisions with Calico/host BGP (179).
+    pub listen_port: u16,
+    /// Isolated config file path (must not reside under `/etc/frr`).
+    pub config_path: String,
+    /// Isolated `vtysh` Unix socket directory (must not reside under `/var/run/frr`).
+    pub vtysh_socket_dir: String,
+    /// Isolated PID file path.
+    pub pid_file: String,
+    /// Linux routing table ID owned by Orchestra Mesh.
+    pub route_table_id: u32,
+}
+
+impl Default for FrrConfig {
+    fn default() -> Self {
+        Self {
+            local_asn: 64512,
+            router_id: IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)),
+            listen_port: 1790,
+            config_path: format!("{ORCHESTRA_FRR_DIR}/bgpd.conf"),
+            vtysh_socket_dir: format!("{ORCHESTRA_FRR_DIR}/vty"),
+            pid_file: format!("{ORCHESTRA_FRR_DIR}/bgpd.pid"),
+            route_table_id: ORCHESTRA_ROUTE_TABLE,
+        }
+    }
+}
+
+impl FrrConfig {
+    /// Ensures FRR runtime paths are isolated from host-default FRR locations.
+    pub fn validate_isolation(&self) -> Result<(), MeshError> {
+        let forbidden_config_prefixes = ["/etc/frr", "/etc/quagga", "/etc/bird"];
+        for prefix in forbidden_config_prefixes {
+            if self.config_path.starts_with(prefix) {
+                return Err(MeshError::BgpError(format!(
+                    "refusing to use provider/host FRR config path '{}'",
+                    self.config_path
+                )));
+            }
+        }
+        let forbidden_sock_prefixes = ["/var/run/frr", "/run/frr", "/var/run/bird", "/run/bird"];
+        for prefix in forbidden_sock_prefixes {
+            if self.vtysh_socket_dir.starts_with(prefix) {
+                return Err(MeshError::BgpError(format!(
+                    "refusing to use provider/host BGP socket dir '{}'",
+                    self.vtysh_socket_dir
+                )));
+            }
+        }
+        if self.listen_port == 0 {
+            return Err(MeshError::BgpError(
+                "FRR listen_port must be non-zero".to_string(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// FRRouting (`bgpd`) implementation of [`BgpEngine`].
+///
+/// Tracks authoritative desired peer, filter, and RIB state in Rust, renders
+/// isolated FRR configuration (`bgpd.conf`) and `vtysh` invocations, and syncs
+/// only authorized remote routes on Orchestra-owned interfaces.
+#[derive(Debug, Clone)]
+pub struct FrrEngine {
+    pub config: FrrConfig,
+    peers: HashMap<String, BgpPeer>,
+    filter: RouteFilter,
+    rib: BgpRib,
+}
+
+impl FrrEngine {
+    /// Creates a new isolated `FrrEngine`, validating path isolation first.
+    pub fn new(config: FrrConfig) -> Result<Self, MeshError> {
+        config.validate_isolation()?;
+        Ok(Self {
+            config,
+            peers: HashMap::new(),
+            filter: RouteFilter::new(),
+            rib: BgpRib::new(),
+        })
+    }
+
+    /// Builds `vtysh` CLI arguments bound strictly to Orchestra's isolated socket dir.
+    pub fn vtysh_args(&self, command: &str) -> Vec<String> {
+        vec![
+            "--vty_socket".to_string(),
+            self.config.vtysh_socket_dir.clone(),
+            "-c".to_string(),
+            command.to_string(),
+        ]
+    }
+
+    /// Builds `bgpd` daemon startup arguments bound to Orchestra's isolated config and PID file.
+    pub fn bgpd_daemon_args(&self) -> Vec<String> {
+        vec![
+            "-f".to_string(),
+            self.config.config_path.clone(),
+            "-i".to_string(),
+            self.config.pid_file.clone(),
+            "-p".to_string(),
+            self.config.listen_port.to_string(),
+            "--vty_socket".to_string(),
+            self.config.vtysh_socket_dir.clone(),
+            "-d".to_string(),
+        ]
+    }
+
+    /// Renders an isolated FRR `bgpd.conf` with strict default-deny prefix-lists
+    /// and route-maps for every configured peer.
+    pub fn render_config(&self) -> String {
+        let mut out = String::new();
+        let _ = writeln!(out, "! Managed by Orchestra Mesh (FrrEngine). Do not edit.");
+        let _ = writeln!(out, "! Isolated route table: {}", self.config.route_table_id);
+        let _ = writeln!(out, "frr defaults traditional");
+        let _ = writeln!(out, "hostname orchestra-mesh-bgpd");
+        let _ = writeln!(out, "no ipv6 forwarding");
+        let _ = writeln!(out, "!");
+        let _ = writeln!(out, "router bgp {}", self.config.local_asn);
+        let _ = writeln!(out, " bgp router-id {}", self.config.router_id);
+        let _ = writeln!(out, " bgp listen-port {}", self.config.listen_port);
+        let _ = writeln!(out, " no bgp ebgp-requires-policy");
+        let _ = writeln!(out, " no bgp default ipv4-unicast");
+
+        let peers = self.list_peers();
+        for peer in &peers {
+            let _ = writeln!(
+                out,
+                " neighbor {} remote-as {}",
+                peer.address, peer.asn
+            );
+            let _ = writeln!(
+                out,
+                " neighbor {} description orchestra-peer-{}",
+                peer.address, peer.cluster_name
+            );
+        }
+
+        let _ = writeln!(out, " !");
+        let _ = writeln!(out, " address-family ipv4 unicast");
+        for entry in self.rib.rib_out() {
+            let _ = writeln!(out, "  network {}", entry.prefix);
+        }
+        for peer in &peers {
+            let in_rm = format!("ORCH_IN_{}", sanitize_frr_name(&peer.cluster_name));
+            let out_rm = format!("ORCH_OUT_{}", sanitize_frr_name(&peer.cluster_name));
+            let _ = writeln!(out, "  neighbor {} activate", peer.address);
+            let _ = writeln!(out, "  neighbor {} route-map {in_rm} in", peer.address);
+            let _ = writeln!(out, "  neighbor {} route-map {out_rm} out", peer.address);
+        }
+        let _ = writeln!(out, " exit-address-family");
+        let _ = writeln!(out, "!");
+
+        for peer in &peers {
+            let tag = sanitize_frr_name(&peer.cluster_name);
+            let pl_in = format!("ORCH_PL_IN_{tag}");
+            let rm_in = format!("ORCH_IN_{tag}");
+            let pl_out = format!("ORCH_PL_OUT_{tag}");
+            let rm_out = format!("ORCH_OUT_{tag}");
+
+            if let Some(policy) = self.filter.peer_policy(&peer.cluster_name) {
+                for (idx, prefix) in policy.allowed_prefixes.iter().enumerate() {
+                    let seq = (idx + 1) * 10;
+                    let _ = writeln!(out, "ip prefix-list {pl_in} seq {seq} permit {prefix}");
+                }
+            }
+            let _ = writeln!(out, "ip prefix-list {pl_in} seq 9999 deny any");
+            let _ = writeln!(out, "route-map {rm_in} permit 10");
+            let _ = writeln!(out, " match ip address prefix-list {pl_in}");
+            let _ = writeln!(out, "route-map {rm_in} deny 9999");
+
+            for (idx, entry) in self.rib.rib_out().into_iter().enumerate() {
+                let seq = (idx + 1) * 10;
+                let _ = writeln!(
+                    out,
+                    "ip prefix-list {pl_out} seq {seq} permit {}",
+                    entry.prefix
+                );
+            }
+            let _ = writeln!(out, "ip prefix-list {pl_out} seq 9999 deny any");
+            let _ = writeln!(out, "route-map {rm_out} permit 10");
+            let _ = writeln!(out, " match ip address prefix-list {pl_out}");
+            let _ = writeln!(out, "route-map {rm_out} deny 9999");
+            let _ = writeln!(out, "!");
+        }
+
+        out
+    }
+
+    fn apply_update(&mut self, peer_cluster: &str, update: BgpUpdate) -> Result<(), MeshError> {
+        let (peer_asn, peer_next_hop, peer_iface, peer_state) = self
+            .peers
+            .get(peer_cluster)
+            .map(|p| (p.asn, p.address, p.tunnel_interface.clone(), p.state))
+            .ok_or_else(|| MeshError::BgpError(format!("unknown BGP peer '{peer_cluster}'")))?;
+
+        if peer_state != BgpState::Established {
+            return Err(MeshError::BgpError(format!(
+                "ignoring UPDATE from peer '{peer_cluster}' in state {peer_state}"
+            )));
+        }
+
+        for prefix in &update.withdrawn {
+            self.rib.withdraw_rib_in(peer_cluster, *prefix);
+            if let Some(peer) = self.peers.get_mut(peer_cluster) {
+                peer.received_prefixes.retain(|p| p != prefix);
+            }
+        }
+
+        let existing: Vec<(String, Ipv4Net)> = self
+            .rib
+            .loc_rib()
+            .into_iter()
+            .map(|r| (r.peer_cluster.clone(), r.prefix))
+            .collect();
+
+        let next_hop = update.next_hop.unwrap_or(peer_next_hop);
+        let tunnel_interface = update.tunnel_interface.unwrap_or(peer_iface);
+
+        for prefix in update.advertised {
+            self.filter
+                .validate_advertisement(peer_cluster, prefix, &existing)?;
+
+            self.rib.insert_rib_in(BgpRouteEntry {
+                prefix,
+                peer_cluster: peer_cluster.to_string(),
+                peer_asn,
+                next_hop,
+                tunnel_interface: tunnel_interface.clone(),
+                as_path: if update.as_path.is_empty() {
+                    vec![peer_asn]
+                } else {
+                    update.as_path.clone()
+                },
+                local_pref: 100,
+            });
+            if let Some(peer) = self.peers.get_mut(peer_cluster)
+                && !peer.received_prefixes.contains(&prefix)
+            {
+                peer.received_prefixes.push(prefix);
+            }
+        }
+
+        Ok(())
+    }
+}
+
+impl BgpEngine for FrrEngine {
+    fn kind(&self) -> BgpEngineKind {
+        BgpEngineKind::Frr
+    }
+
+    fn local_asn(&self) -> u32 {
+        self.config.local_asn
+    }
+
+    fn add_peer(
+        &mut self,
+        cluster_name: &str,
+        asn: u32,
+        address: IpAddr,
+        tunnel_interface: &str,
+        auth_token: Option<String>,
+        allowed_prefixes: Vec<Ipv4Net>,
+    ) {
+        self.peers.insert(
+            cluster_name.to_string(),
+            BgpPeer {
+                cluster_name: cluster_name.to_string(),
+                asn,
+                address,
+                tunnel_interface: tunnel_interface.to_string(),
+                state: BgpState::Idle,
+                advertised_prefixes: Vec::new(),
+                received_prefixes: Vec::new(),
+            },
+        );
+        self.filter.set_peer_policy(PeerRoutePolicy {
+            peer_cluster: cluster_name.to_string(),
+            expected_asn: asn,
+            auth_token,
+            allowed_prefixes,
+        });
+    }
+
+    fn remove_peer(&mut self, peer_cluster: &str) {
+        self.peers.remove(peer_cluster);
+        self.filter.remove_peer_policy(peer_cluster);
+        self.rib.withdraw_peer(peer_cluster);
+    }
+
+    fn apply_event(&mut self, peer_cluster: &str, event: BgpEvent) -> Result<BgpState, MeshError> {
+        let peer = self
+            .peers
+            .get_mut(peer_cluster)
+            .ok_or_else(|| MeshError::BgpError(format!("unknown BGP peer '{peer_cluster}'")))?;
+        peer.state = transition(peer.state, event);
+        if matches!(event, BgpEvent::Stop | BgpEvent::ReceivedNotification) {
+            peer.received_prefixes.clear();
+            self.rib.withdraw_peer(peer_cluster);
+        }
+        Ok(peer.state)
+    }
+
+    fn handle_message(
+        &mut self,
+        peer_cluster: &str,
+        msg: BgpMessage,
+    ) -> Result<BgpState, MeshError> {
+        match msg {
+            BgpMessage::Open {
+                asn, auth_token, ..
+            } => {
+                self.filter
+                    .authenticate_peer(peer_cluster, asn, auth_token.as_deref())?;
+                self.apply_event(peer_cluster, BgpEvent::ReceivedOpen)
+            }
+            BgpMessage::Keepalive => self.apply_event(peer_cluster, BgpEvent::ReceivedKeepalive),
+            BgpMessage::Notification { .. } => {
+                self.apply_event(peer_cluster, BgpEvent::ReceivedNotification)
+            }
+            BgpMessage::Update(update) => {
+                self.apply_update(peer_cluster, update)?;
+                self.peers
+                    .get(peer_cluster)
+                    .map(|p| p.state)
+                    .ok_or_else(|| {
+                        MeshError::BgpError(format!("unknown BGP peer '{peer_cluster}'"))
+                    })
+            }
+        }
+    }
+
+    fn advertise_local_prefix(&mut self, prefix: Ipv4Net, next_hop: IpAddr, tunnel_interface: &str) {
+        self.rib.advertise_local(BgpRouteEntry {
+            prefix,
+            peer_cluster: "local".to_string(),
+            peer_asn: self.config.local_asn,
+            next_hop,
+            tunnel_interface: tunnel_interface.to_string(),
+            as_path: vec![self.config.local_asn],
+            local_pref: 100,
+        });
+        for peer in self.peers.values_mut() {
+            if peer.state == BgpState::Established && !peer.advertised_prefixes.contains(&prefix) {
+                peer.advertised_prefixes.push(prefix);
+            }
+        }
+    }
+
+    fn withdraw_local_prefix(&mut self, prefix: Ipv4Net) {
+        self.rib.withdraw_local(prefix);
+        for peer in self.peers.values_mut() {
+            peer.advertised_prefixes.retain(|p| *p != prefix);
+        }
+    }
+
+    fn sync_loc_rib_to_backend(
+        &self,
+        backend: &dyn NetworkBackend,
+        previously_installed: &HashSet<(Ipv4Net, String)>,
+    ) -> Result<HashSet<(Ipv4Net, String)>, MeshError> {
+        let mut desired: HashSet<(Ipv4Net, String)> = HashSet::new();
+        for entry in self.rib.loc_rib() {
+            if !is_orchestra_mesh_interface(&entry.tunnel_interface) {
+                continue;
+            }
+            desired.insert((entry.prefix, entry.tunnel_interface.clone()));
+            backend.ensure_rule(entry.prefix)?;
+            backend.ensure_route(entry.prefix, &entry.tunnel_interface, None)?;
+        }
+
+        for (prefix, iface) in previously_installed.difference(&desired) {
+            let _ = backend.delete_route(*prefix, iface);
+            let _ = backend.delete_rule(*prefix);
+        }
+
+        Ok(desired)
+    }
+
+    fn list_peers(&self) -> Vec<&BgpPeer> {
+        let mut items: Vec<&BgpPeer> = self.peers.values().collect();
+        items.sort_by(|a, b| a.cluster_name.cmp(&b.cluster_name));
+        items
+    }
+
+    fn status_snapshot(&self, enabled: bool, listen_port: u16) -> BgpStatusSnapshot {
+        let peers: Vec<BgpPeer> = self.list_peers().into_iter().cloned().collect();
+        let established_sessions = peers
+            .iter()
+            .filter(|p| p.state == BgpState::Established)
+            .count();
+        let loc_rib: Vec<BgpRouteEntry> = self.rib.loc_rib().into_iter().cloned().collect();
+        let rib_out: Vec<BgpRouteEntry> = self.rib.rib_out().into_iter().cloned().collect();
+        BgpStatusSnapshot {
+            enabled,
+            local_asn: self.config.local_asn,
+            router_id: self.config.router_id,
+            listen_port,
+            peer_count: peers.len(),
+            established_sessions,
+            peers,
+            loc_rib,
+            rib_out,
+        }
+    }
+}
+
+fn sanitize_frr_name(input: &str) -> String {
+    input
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_uppercase()
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_frr_isolation_rejects_host_default_paths() {
+        let bad_cfg = FrrConfig {
+            config_path: "/etc/frr/bgpd.conf".to_string(),
+            ..Default::default()
+        };
+        assert!(FrrEngine::new(bad_cfg).is_err());
+
+        let bad_sock = FrrConfig {
+            vtysh_socket_dir: "/var/run/frr".to_string(),
+            ..Default::default()
+        };
+        assert!(FrrEngine::new(bad_sock).is_err());
+
+        let bad_port = FrrConfig {
+            listen_port: 0,
+            ..Default::default()
+        };
+        assert!(FrrEngine::new(bad_port).is_err());
+    }
+
+    #[test]
+    fn test_frr_engine_trait_and_config_rendering() {
+        let mut frr = FrrEngine::new(FrrConfig {
+            local_asn: 64512,
+            router_id: IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1)),
+            listen_port: 1790,
+            ..Default::default()
+        })
+        .unwrap();
+
+        let local_cidr: Ipv4Net = "10.244.0.0/16".parse().unwrap();
+        let peer_cidr: Ipv4Net = "10.245.0.0/16".parse().unwrap();
+        let bad_cidr: Ipv4Net = "192.168.99.0/24".parse().unwrap();
+        let peer_ip = IpAddr::V4(Ipv4Addr::new(172, 19, 0, 2));
+
+        let engine: &mut dyn BgpEngine = &mut frr;
+        assert_eq!(engine.kind(), BgpEngineKind::Frr);
+        assert_eq!(engine.kind().to_string(), "frr");
+        assert_eq!(engine.local_asn(), 64512);
+
+        engine.advertise_local_prefix(local_cidr, IpAddr::V4(Ipv4Addr::new(172, 18, 0, 2)), "orch-wg0");
+        engine.add_peer(
+            "cluster-b",
+            64513,
+            peer_ip,
+            "orch-wg0",
+            Some("secret".to_string()),
+            vec![peer_cidr],
+        );
+
+        engine.apply_event("cluster-b", BgpEvent::Start).unwrap();
+        engine
+            .apply_event("cluster-b", BgpEvent::TcpConnected)
+            .unwrap();
+
+        // Wrong token rejected.
+        assert!(
+            engine
+                .handle_message(
+                    "cluster-b",
+                    BgpMessage::Open {
+                        asn: 64513,
+                        router_id: peer_ip,
+                        hold_time_secs: 90,
+                        auth_token: Some("wrong".to_string()),
+                    },
+                )
+                .is_err()
+        );
+
+        engine
+            .handle_message(
+                "cluster-b",
+                BgpMessage::Open {
+                    asn: 64513,
+                    router_id: peer_ip,
+                    hold_time_secs: 90,
+                    auth_token: Some("secret".to_string()),
+                },
+            )
+            .unwrap();
+        engine
+            .handle_message("cluster-b", BgpMessage::Keepalive)
+            .unwrap();
+
+        // Unauthorized prefix rejected.
+        assert!(
+            engine
+                .handle_message(
+                    "cluster-b",
+                    BgpMessage::Update(BgpUpdate {
+                        advertised: vec![bad_cidr],
+                        next_hop: Some(peer_ip),
+                        tunnel_interface: Some("orch-wg0".to_string()),
+                        ..Default::default()
+                    }),
+                )
+                .is_err()
+        );
+
+        // Authorized prefix accepted.
+        engine
+            .handle_message(
+                "cluster-b",
+                BgpMessage::Update(BgpUpdate {
+                    advertised: vec![peer_cidr],
+                    next_hop: Some(peer_ip),
+                    tunnel_interface: Some("orch-wg0".to_string()),
+                    ..Default::default()
+                }),
+            )
+            .unwrap();
+
+        let snap = engine.status_snapshot(true, 1790);
+        assert_eq!(snap.established_sessions, 1);
+        assert_eq!(snap.loc_rib.len(), 1);
+        assert_eq!(snap.rib_out.len(), 1);
+
+        let conf = frr.render_config();
+        assert!(conf.contains("router bgp 64512"));
+        assert!(conf.contains("bgp listen-port 1790"));
+        assert!(conf.contains("neighbor 172.19.0.2 remote-as 64513"));
+        assert!(conf.contains("network 10.244.0.0/16"));
+        assert!(conf.contains("ip prefix-list ORCH_PL_IN_CLUSTER_B seq 10 permit 10.245.0.0/16"));
+        assert!(conf.contains("ip prefix-list ORCH_PL_IN_CLUSTER_B seq 9999 deny any"));
+        assert!(conf.contains("route-map ORCH_IN_CLUSTER_B deny 9999"));
+
+        let vty = frr.vtysh_args("show bgp summary");
+        assert_eq!(vty[0], "--vty_socket");
+        assert!(vty[1].starts_with(ORCHESTRA_FRR_DIR));
+    }
+}

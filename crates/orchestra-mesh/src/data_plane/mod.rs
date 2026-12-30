@@ -15,6 +15,15 @@ use crate::routing::RoutingManager;
 use orchestra_ebpf::{ProgramInfo, ProgramManager, ProgramOwner, ProgramType};
 use std::path::PathBuf;
 
+/// Outcome of attempting to attach an Orchestra-owned eBPF hook on an interface.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DataplaneAttachMode {
+    /// Orchestra eBPF hook attached and pinned under `/sys/fs/bpf/orchestra/mesh/programs/`.
+    EbpfAttached { pin_path: PathBuf },
+    /// Conflicting or unsupported hook detected; fell back safely to WireGuard + Netlink baseline.
+    BaselineFallback { reason: String },
+}
+
 /// Coordinates mesh dataplane state and Orchestra-owned eBPF hooks.
 #[derive(Debug, Clone, Default)]
 pub struct MeshDataPlane {
@@ -59,6 +68,17 @@ impl MeshDataPlane {
         Ok(pin_path)
     }
 
+    /// Attempts to attach an Orchestra-owned eBPF hook, degrading safely to
+    /// `BaselineFallback` (WireGuard + Netlink) if a provider hook conflicts.
+    pub fn try_attach_mesh_hook(&mut self, interface: &str) -> DataplaneAttachMode {
+        match self.attach_mesh_hook(interface) {
+            Ok(pin_path) => DataplaneAttachMode::EbpfAttached { pin_path },
+            Err(err) => DataplaneAttachMode::BaselineFallback {
+                reason: err.to_string(),
+            },
+        }
+    }
+
     /// Detaches all Orchestra-owned mesh hooks and clears routing state.
     pub fn clear(&mut self) {
         self.routing.clear();
@@ -72,6 +92,37 @@ impl MeshDataPlane {
             .collect();
         for name in orchestra_names {
             let _ = self.ebpf_programs.unregister_orchestra_program(&name);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_try_attach_mesh_hook_falls_back_safely_on_provider_interfaces() {
+        let mut dp = MeshDataPlane::new();
+
+        match dp.try_attach_mesh_hook("cilium_host") {
+            DataplaneAttachMode::BaselineFallback { reason } => {
+                assert!(reason.contains("cilium_host"));
+            }
+            other => panic!("expected BaselineFallback for cilium_host, got {other:?}"),
+        }
+
+        match dp.try_attach_mesh_hook("cali0") {
+            DataplaneAttachMode::BaselineFallback { reason } => {
+                assert!(reason.contains("cali0"));
+            }
+            other => panic!("expected BaselineFallback for cali0, got {other:?}"),
+        }
+
+        match dp.try_attach_mesh_hook("orch-wg0") {
+            DataplaneAttachMode::EbpfAttached { pin_path } => {
+                assert!(pin_path.starts_with(pins::MESH_BPF_PROGRAMS_DIR));
+            }
+            other => panic!("expected EbpfAttached for orch-wg0, got {other:?}"),
         }
     }
 }

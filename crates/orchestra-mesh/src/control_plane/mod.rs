@@ -22,6 +22,51 @@ use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
 use tracing::info;
 
+/// Placement topology for BGP peers and WireGuard tunnel endpoints.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum MeshTopologyMode {
+    /// Selected gateway nodes terminate WireGuard tunnels and BGP sessions.
+    #[default]
+    Gateway,
+    /// Eligible worker/networking nodes participate directly in peering.
+    Distributed,
+}
+
+/// Data-plane failure policy when the Mesh Controller is temporarily unreachable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DisconnectPolicy {
+    /// Keep last-known-good tunnels/routes up to `max_staleness_secs`.
+    RetainLastKnownGood { max_staleness_secs: u64 },
+    /// Withdraw remote routes if controller stays unreachable past `timeout_secs`.
+    WithdrawOnTimeout { timeout_secs: u64 },
+}
+
+impl Default for DisconnectPolicy {
+    fn default() -> Self {
+        Self::RetainLastKnownGood {
+            max_staleness_secs: 300,
+        }
+    }
+}
+
+impl DisconnectPolicy {
+    /// Returns true if state last synced at `last_sync_epoch` is stale at `now_epoch`.
+    pub fn is_stale(&self, last_sync_epoch: u64, now_epoch: u64) -> bool {
+        let elapsed = now_epoch.saturating_sub(last_sync_epoch);
+        match self {
+            Self::RetainLastKnownGood { max_staleness_secs } => elapsed > *max_staleness_secs,
+            Self::WithdrawOnTimeout { timeout_secs } => elapsed > *timeout_secs,
+        }
+    }
+
+    /// Returns true if routes should be withdrawn once the threshold elapses.
+    pub fn should_withdraw_on_stale(&self) -> bool {
+        matches!(self, Self::WithdrawOnTimeout { .. })
+    }
+}
+
 /// High-level mesh operational status.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MeshStatusSummary {
@@ -31,6 +76,9 @@ pub struct MeshStatusSummary {
     pub service_count: usize,
     pub tunnel_count: usize,
     pub route_count: usize,
+    pub desired_state_version: u64,
+    pub topology: MeshTopologyMode,
+    pub disconnect_policy: DisconnectPolicy,
 }
 
 /// Central coordinator for Orchestra Mesh.
@@ -54,6 +102,12 @@ pub struct MeshControlPlane {
     pub reconciler: MeshReconciler,
     /// Configured WireGuard tunnel interface name (defaults to `orch-net0` when empty).
     pub tunnel_interface: String,
+    /// Placement topology for BGP peers and WireGuard tunnel endpoints.
+    pub topology: MeshTopologyMode,
+    /// Behavior when the Mesh Controller is temporarily unreachable.
+    pub disconnect_policy: DisconnectPolicy,
+    /// Monotonically incremented desired-state version distributed to agents.
+    pub desired_state_version: u64,
 }
 
 impl MeshControlPlane {
@@ -69,6 +123,25 @@ impl MeshControlPlane {
         }
     }
 
+    /// Allocates the next unused BGP peer ASN, avoiding `local_asn` and all
+    /// ASNs already assigned to existing peers.
+    fn allocate_peer_asn(&self) -> u32 {
+        let local_asn = self.dataplane.routing.bgpd.local_asn;
+        let used: std::collections::HashSet<u32> = self
+            .dataplane
+            .routing
+            .bgpd
+            .peers
+            .values()
+            .map(|p| p.asn)
+            .collect();
+        let mut candidate = local_asn.saturating_add(1);
+        while candidate == local_asn || used.contains(&candidate) {
+            candidate = candidate.saturating_add(1);
+        }
+        candidate
+    }
+
     /// Enables Orchestra Mesh.
     pub fn enable(&mut self) {
         self.enabled = true;
@@ -82,6 +155,7 @@ impl MeshControlPlane {
         self.tunnels.clear();
         self.connectivity.clear();
         self.dataplane.clear();
+        self.desired_state_version = self.desired_state_version.saturating_add(1);
         info!("Orchestra Mesh disabled");
     }
 
@@ -146,8 +220,8 @@ impl MeshControlPlane {
             self.connectivity.mark_connected(&name, &peer.name, 1);
             let tunnel_iface = self.resolved_tunnel_interface().to_string();
             // Register BGP peering session for the remote cluster over WireGuard.
-            let peer_asn = self.dataplane.routing.bgpd.local_asn.saturating_add(1);
             if !self.dataplane.routing.bgpd.peers.contains_key(&peer.name) {
+                let peer_asn = self.allocate_peer_asn();
                 self.dataplane.routing.bgpd.add_peer(
                     &peer.name,
                     peer_asn,
@@ -206,6 +280,7 @@ impl MeshControlPlane {
             });
         }
 
+        self.desired_state_version = self.desired_state_version.saturating_add(1);
         self.reconcile();
         info!(cluster = %name, cni = ?cni, "Cluster joined Orchestra Mesh");
         Ok(entry)
@@ -222,6 +297,7 @@ impl MeshControlPlane {
         self.connectivity.remove_cluster(cluster_name);
         self.dataplane.routing.bgpd.remove_peer(cluster_name);
         self.dataplane.routing.remove_cluster_routes(cluster_name);
+        self.desired_state_version = self.desired_state_version.saturating_add(1);
         self.reconcile();
         info!(cluster = %cluster_name, "Cluster removed from Orchestra Mesh");
         Ok(removed)
@@ -240,6 +316,7 @@ impl MeshControlPlane {
         }
         self.discovery
             .export_service(cluster_name, namespace, service_name, endpoints);
+        self.desired_state_version = self.desired_state_version.saturating_add(1);
         Ok(())
     }
 
@@ -271,6 +348,9 @@ impl MeshControlPlane {
             service_count: self.discovery.list().len(),
             tunnel_count: self.tunnels.list().len(),
             route_count: self.dataplane.routing.list().len(),
+            desired_state_version: self.desired_state_version,
+            topology: self.topology,
+            disconnect_policy: self.disconnect_policy,
         }
     }
 
@@ -287,5 +367,81 @@ impl MeshControlPlane {
     /// Lists inter-cluster connectivity links.
     pub fn list_connectivity(&self) -> Vec<&ConnectivityStatus> {
         self.connectivity.list()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_disconnect_policy_and_desired_state_versioning() {
+        let retain = DisconnectPolicy::default();
+        assert!(!retain.should_withdraw_on_stale());
+        assert!(!retain.is_stale(100, 350));
+        assert!(retain.is_stale(100, 450));
+
+        let withdraw = DisconnectPolicy::WithdrawOnTimeout { timeout_secs: 60 };
+        assert!(withdraw.should_withdraw_on_stale());
+        assert!(!withdraw.is_stale(100, 160));
+        assert!(withdraw.is_stale(100, 161));
+
+        let mut cp = MeshControlPlane::new();
+        assert_eq!(cp.status().desired_state_version, 0);
+        assert_eq!(cp.status().topology, MeshTopologyMode::Gateway);
+        cp.enable();
+        cp.init().unwrap();
+        cp.disable();
+        assert_eq!(cp.status().desired_state_version, 1);
+    }
+
+    #[test]
+    fn test_join_assigns_distinct_peer_asns() {
+        use std::net::Ipv4Addr;
+
+        let mut cp = MeshControlPlane::new();
+        cp.enable();
+        cp.init().unwrap();
+        let local_asn = cp.dataplane.routing.bgpd.local_asn;
+
+        cp.join_cluster(
+            "cluster-a",
+            CniPlugin::Cilium,
+            "10.244.0.0/16".parse().unwrap(),
+            "10.96.0.0/16".parse().unwrap(),
+            IpAddr::V4(Ipv4Addr::new(172, 18, 0, 2)),
+            51820,
+        )
+        .unwrap();
+        cp.join_cluster(
+            "cluster-b",
+            CniPlugin::Calico,
+            "10.245.0.0/16".parse().unwrap(),
+            "10.97.0.0/16".parse().unwrap(),
+            IpAddr::V4(Ipv4Addr::new(172, 19, 0, 2)),
+            51820,
+        )
+        .unwrap();
+        cp.join_cluster(
+            "cluster-c",
+            CniPlugin::Cilium,
+            "10.246.0.0/16".parse().unwrap(),
+            "10.98.0.0/16".parse().unwrap(),
+            IpAddr::V4(Ipv4Addr::new(172, 20, 0, 2)),
+            51820,
+        )
+        .unwrap();
+
+        let peers = cp.dataplane.routing.bgpd.list_peers();
+        let mut seen = std::collections::HashSet::new();
+        for peer in peers {
+            assert_ne!(peer.asn, local_asn);
+            assert!(
+                seen.insert(peer.asn),
+                "duplicate peer ASN {} assigned to '{}'",
+                peer.asn,
+                peer.cluster_name
+            );
+        }
     }
 }

@@ -3,7 +3,7 @@
 use crate::error::MeshError;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Trust material for a participating cluster (public key + fingerprint).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -17,10 +17,31 @@ pub struct TrustBundle {
     pub trusted: bool,
 }
 
-/// Manages mutual authentication trust bundles across mesh clusters.
+/// Action recorded in the trust security audit log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TrustAuditAction {
+    BundleRegistered,
+    BundleRotated,
+    RotationFinalized,
+    BundleRevoked,
+}
+
+/// Structured audit entry for trust and key-lifecycle mutations.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TrustAuditEvent {
+    pub timestamp: DateTime<Utc>,
+    pub cluster_name: String,
+    pub action: TrustAuditAction,
+    pub fingerprint: String,
+}
+
+/// Manages mutual authentication trust bundles, revocations, and audit events across mesh clusters.
 #[derive(Debug, Clone, Default)]
 pub struct TrustManager {
     bundles: HashMap<String, TrustBundle>,
+    revoked_fingerprints: HashSet<String>,
+    audit_log: Vec<TrustAuditEvent>,
 }
 
 impl TrustManager {
@@ -36,16 +57,24 @@ impl TrustManager {
     ) -> TrustBundle {
         let key = public_key.into();
         let fingerprint = format!("sha256:{:016x}", fnv1a_64(key.as_bytes()));
+        let now = Utc::now();
         let bundle = TrustBundle {
             cluster_name: cluster_name.to_string(),
             public_key: key,
             previous_public_key: None,
-            fingerprint,
-            issued_at: Utc::now(),
+            fingerprint: fingerprint.clone(),
+            issued_at: now,
             trusted: true,
         };
+        self.revoked_fingerprints.remove(&fingerprint);
         self.bundles
             .insert(cluster_name.to_string(), bundle.clone());
+        self.audit_log.push(TrustAuditEvent {
+            timestamp: now,
+            cluster_name: cluster_name.to_string(),
+            action: TrustAuditAction::BundleRegistered,
+            fingerprint,
+        });
         bundle
     }
 
@@ -60,31 +89,66 @@ impl TrustManager {
         })?;
         let new_key = new_public_key.into();
         let fingerprint = format!("sha256:{:016x}", fnv1a_64(new_key.as_bytes()));
+        let now = Utc::now();
         let updated = TrustBundle {
             cluster_name: cluster_name.to_string(),
             public_key: new_key,
             previous_public_key: Some(existing.public_key.clone()),
-            fingerprint,
-            issued_at: Utc::now(),
+            fingerprint: fingerprint.clone(),
+            issued_at: now,
             trusted: true,
         };
+        self.revoked_fingerprints.remove(&fingerprint);
         self.bundles
             .insert(cluster_name.to_string(), updated.clone());
+        self.audit_log.push(TrustAuditEvent {
+            timestamp: now,
+            cluster_name: cluster_name.to_string(),
+            action: TrustAuditAction::BundleRotated,
+            fingerprint,
+        });
         Ok(updated)
     }
 
     /// Drops the previous grace-window key once all peers have converged on the new key.
     pub fn finalize_rotation(&mut self, cluster_name: &str) -> Result<(), MeshError> {
-        let bundle = self.bundles.get_mut(cluster_name).ok_or_else(|| {
-            MeshError::TrustError(format!("No trust bundle for '{cluster_name}'"))
-        })?;
-        bundle.previous_public_key = None;
+        let fingerprint = {
+            let bundle = self.bundles.get_mut(cluster_name).ok_or_else(|| {
+                MeshError::TrustError(format!("No trust bundle for '{cluster_name}'"))
+            })?;
+            bundle.previous_public_key = None;
+            bundle.fingerprint.clone()
+        };
+        self.audit_log.push(TrustAuditEvent {
+            timestamp: Utc::now(),
+            cluster_name: cluster_name.to_string(),
+            action: TrustAuditAction::RotationFinalized,
+            fingerprint,
+        });
         Ok(())
     }
 
-    /// Revokes trust for a cluster.
+    /// Revokes trust for a cluster and records its key fingerprint in the CRL.
     pub fn revoke_bundle(&mut self, cluster_name: &str) {
-        self.bundles.remove(cluster_name);
+        if let Some(bundle) = self.bundles.remove(cluster_name) {
+            self.revoked_fingerprints.insert(bundle.fingerprint.clone());
+            self.audit_log.push(TrustAuditEvent {
+                timestamp: Utc::now(),
+                cluster_name: cluster_name.to_string(),
+                action: TrustAuditAction::BundleRevoked,
+                fingerprint: bundle.fingerprint,
+            });
+        }
+    }
+
+    /// Returns true if the given key fingerprint has been explicitly revoked.
+    pub fn is_fingerprint_revoked(&self, fingerprint: &str) -> bool {
+        self.revoked_fingerprints.contains(fingerprint)
+    }
+
+    /// Returns the immutable security audit log of trust events.
+    pub fn audit_log(&self) -> &[TrustAuditEvent] {
+        &self.audit_log
     }
 
     /// Verifies that a peer cluster is trusted and its public key matches
@@ -135,4 +199,27 @@ fn fnv1a_64(bytes: &[u8]) -> u64 {
         hash = hash.wrapping_mul(0x100000001b3);
     }
     hash
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_trust_crl_and_audit_log() {
+        let mut tm = TrustManager::new();
+        let b1 = tm.register_bundle("cluster-a", "key-v1");
+        assert!(!tm.is_fingerprint_revoked(&b1.fingerprint));
+
+        let b2 = tm.rotate_bundle("cluster-a", "key-v2").unwrap();
+        tm.finalize_rotation("cluster-a").unwrap();
+        tm.revoke_bundle("cluster-a");
+
+        assert!(tm.is_fingerprint_revoked(&b2.fingerprint));
+        assert_eq!(tm.audit_log().len(), 4);
+        assert_eq!(tm.audit_log()[0].action, TrustAuditAction::BundleRegistered);
+        assert_eq!(tm.audit_log()[1].action, TrustAuditAction::BundleRotated);
+        assert_eq!(tm.audit_log()[2].action, TrustAuditAction::RotationFinalized);
+        assert_eq!(tm.audit_log()[3].action, TrustAuditAction::BundleRevoked);
+    }
 }

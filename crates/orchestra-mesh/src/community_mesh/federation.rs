@@ -45,6 +45,16 @@ impl FederationCoordinator {
                 "community_mesh is disabled".to_string(),
             ));
         }
+        if let Some(existing) = self
+            .domains
+            .values()
+            .find(|d| d.name != domain.name && d.vrf_table == domain.vrf_table)
+        {
+            return Err(MeshError::InvalidConfig(format!(
+                "VRF table {} for domain '{}' conflicts with domain '{}'",
+                domain.vrf_table, domain.name, existing.name
+            )));
+        }
         self.domains.insert(domain.name.clone(), domain);
         Ok(())
     }
@@ -54,6 +64,12 @@ impl FederationCoordinator {
             return Err(MeshError::InvalidConfig(
                 "community_mesh is disabled".to_string(),
             ));
+        }
+        if !self.domains.contains_key(&gateway.domain) {
+            return Err(MeshError::InvalidConfig(format!(
+                "cannot register gateway '{}' for unregistered domain '{}'",
+                gateway.name, gateway.domain
+            )));
         }
         self.gateways.insert(gateway.domain.clone(), gateway);
         Ok(())
@@ -95,5 +111,49 @@ impl FederationCoordinator {
         };
         self.router.install_route(route.clone());
         Ok(route)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::community_mesh::domain::MeshDomainProvider;
+    use std::net::{IpAddr, Ipv4Addr};
+
+    #[test]
+    fn test_rejects_vrf_collision_and_orphan_gateway() {
+        let mut fed = FederationCoordinator::new();
+        fed.enable();
+
+        fed.register_domain(MeshDomain {
+            name: "domain-a".to_string(),
+            provider: MeshDomainProvider::CiliumClusterMesh,
+            owned_cidrs: vec!["10.50.0.0/16".parse().unwrap()],
+            vrf_table: 301,
+        })
+        .unwrap();
+
+        // Colliding VRF table rejected.
+        assert!(
+            fed.register_domain(MeshDomain {
+                name: "domain-b".to_string(),
+                provider: MeshDomainProvider::CalicoMultiCluster,
+                owned_cidrs: vec!["10.60.0.0/16".parse().unwrap()],
+                vrf_table: 301,
+            })
+            .is_err()
+        );
+
+        // Gateway for unregistered domain rejected.
+        assert!(
+            fed.register_gateway(FederationGateway {
+                domain: "unknown-domain".to_string(),
+                name: "orphan-gw".to_string(),
+                endpoint_ip: IpAddr::V4(Ipv4Addr::new(172, 20, 0, 99)),
+                wireguard_enabled: true,
+                wireguard_port: Some(51821),
+            })
+            .is_err()
+        );
     }
 }

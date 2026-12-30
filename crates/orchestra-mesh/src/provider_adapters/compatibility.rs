@@ -78,3 +78,94 @@ pub fn is_isolated_orchestra_bpf_path(path: &str) -> bool {
     normalized == ORCHESTRA_MESH_BPF_ROOT
         || normalized.starts_with(&format!("{ORCHESTRA_MESH_BPF_ROOT}/"))
 }
+
+/// Explicitly validated minor-version range for a supported CNI provider.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SupportedVersionRange {
+    pub provider: CniPlugin,
+    pub major: u32,
+    pub min_minor: u32,
+    pub max_minor: u32,
+}
+
+/// Pinned CNI compatibility matrix validated for Orchestra Mesh.
+pub const SUPPORTED_CNI_VERSIONS: &[SupportedVersionRange] = &[
+    SupportedVersionRange {
+        provider: CniPlugin::Cilium,
+        major: 1,
+        min_minor: 14,
+        max_minor: 17,
+    },
+    SupportedVersionRange {
+        provider: CniPlugin::Calico,
+        major: 3,
+        min_minor: 26,
+        max_minor: 29,
+    },
+];
+
+/// Parses a `major.minor[.patch]` string (optionally prefixed with `v`).
+pub fn parse_major_minor(version: &str) -> Option<(u32, u32)> {
+    let trimmed = version.trim().trim_start_matches(['v', 'V']);
+    let mut parts = trimmed.split(['.', '-', '+']);
+    let major = parts.next()?.parse::<u32>().ok()?;
+    let minor = parts.next()?.parse::<u32>().ok()?;
+    Some((major, minor))
+}
+
+/// Validates a detected CNI provider version against `SUPPORTED_CNI_VERSIONS`.
+pub fn validate_provider_version(provider: CniPlugin, version: &str) -> CompatibilityReport {
+    let mut report = CompatibilityReport::compatible(provider);
+    let Some(range) = SUPPORTED_CNI_VERSIONS.iter().find(|r| r.provider == provider) else {
+        report.push_issue(
+            CompatibilitySeverity::Error,
+            "UNSUPPORTED_PROVIDER",
+            format!("CNI provider {provider:?} has no validated version matrix entry"),
+        );
+        return report;
+    };
+    let Some((major, minor)) = parse_major_minor(version) else {
+        report.push_issue(
+            CompatibilitySeverity::Error,
+            "INVALID_PROVIDER_VERSION",
+            format!("Could not parse {provider:?} version '{version}'"),
+        );
+        return report;
+    };
+    if major != range.major || minor < range.min_minor || minor > range.max_minor {
+        report.push_issue(
+            CompatibilitySeverity::Error,
+            "UNSUPPORTED_PROVIDER_VERSION",
+            format!(
+                "{provider:?} version '{version}' is outside validated range {}.{}..{}.{}",
+                range.major, range.min_minor, range.major, range.max_minor
+            ),
+        );
+    } else {
+        report.push_issue(
+            CompatibilitySeverity::Info,
+            "SUPPORTED_PROVIDER_VERSION",
+            format!("{provider:?} version '{version}' matches validated compatibility matrix"),
+        );
+    }
+    report
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_supported_cni_version_matrix_validation() {
+        assert_eq!(parse_major_minor("v1.15.6"), Some((1, 15)));
+        assert_eq!(parse_major_minor("3.28.1-0"), Some((3, 28)));
+        assert_eq!(parse_major_minor("invalid"), None);
+
+        assert!(validate_provider_version(CniPlugin::Cilium, "v1.15.6").compatible);
+        assert!(validate_provider_version(CniPlugin::Calico, "3.27.2").compatible);
+
+        assert!(!validate_provider_version(CniPlugin::Cilium, "1.12.0").compatible);
+        assert!(!validate_provider_version(CniPlugin::Calico, "3.30.0").compatible);
+        assert!(!validate_provider_version(CniPlugin::Cilium, "unknown").compatible);
+    }
+}

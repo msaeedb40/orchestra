@@ -16,6 +16,8 @@ pub enum ClusterMeshStatus {
     Connected,
     Degraded,
     Disconnected,
+    Leaving,
+    Removed,
 }
 
 impl std::fmt::Display for ClusterMeshStatus {
@@ -25,6 +27,8 @@ impl std::fmt::Display for ClusterMeshStatus {
             Self::Connected => write!(f, "connected"),
             Self::Degraded => write!(f, "degraded"),
             Self::Disconnected => write!(f, "disconnected"),
+            Self::Leaving => write!(f, "leaving"),
+            Self::Removed => write!(f, "removed"),
         }
     }
 }
@@ -46,6 +50,7 @@ pub struct MeshClusterEntry {
 #[derive(Debug, Clone, Default)]
 pub struct ClusterRegistry {
     clusters: HashMap<String, MeshClusterEntry>,
+    heartbeats: HashMap<String, DateTime<Utc>>,
 }
 
 impl ClusterRegistry {
@@ -86,9 +91,54 @@ impl ClusterRegistry {
 
     /// Removes a cluster from the mesh registry.
     pub fn deregister(&mut self, cluster_name: &str) -> Result<MeshClusterEntry, MeshError> {
+        self.heartbeats.remove(cluster_name);
         self.clusters
             .remove(cluster_name)
             .ok_or_else(|| MeshError::ClusterNotFound(cluster_name.to_string()))
+    }
+
+    /// Records a liveness heartbeat for a registered cluster at `timestamp`.
+    pub fn record_heartbeat(
+        &mut self,
+        cluster_name: &str,
+        timestamp: DateTime<Utc>,
+    ) -> Result<(), MeshError> {
+        let entry = self
+            .clusters
+            .get_mut(cluster_name)
+            .ok_or_else(|| MeshError::ClusterNotFound(cluster_name.to_string()))?;
+        self.heartbeats.insert(cluster_name.to_string(), timestamp);
+        if matches!(
+            entry.status,
+            ClusterMeshStatus::Degraded | ClusterMeshStatus::Disconnected
+        ) {
+            entry.status = ClusterMeshStatus::Connected;
+        }
+        Ok(())
+    }
+
+    /// Returns the last recorded heartbeat timestamp for `cluster_name`.
+    pub fn last_heartbeat(&self, cluster_name: &str) -> Option<DateTime<Utc>> {
+        self.heartbeats.get(cluster_name).copied()
+    }
+
+    /// Marks clusters whose heartbeat is older than `ttl_secs` as `Degraded`.
+    /// Returns the sorted list of cluster names transitioned to `Degraded`.
+    pub fn expire_stale_clusters(&mut self, now: DateTime<Utc>, ttl_secs: i64) -> Vec<String> {
+        let mut expired = Vec::new();
+        for (name, entry) in &mut self.clusters {
+            if entry.status != ClusterMeshStatus::Connected {
+                continue;
+            }
+            if let Some(last) = self.heartbeats.get(name)
+                && (now - *last).num_seconds() > ttl_secs
+            {
+                entry.status = ClusterMeshStatus::Degraded;
+                expired.push(name.clone());
+            }
+        }
+        expired.sort();
+        expired
     }
 
     /// Updates the status of a registered cluster.
@@ -130,4 +180,54 @@ impl ClusterRegistry {
 
 fn cidr_overlaps(a: Ipv4Net, b: Ipv4Net) -> bool {
     a.contains(&b.network()) || b.contains(&a.network())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::Duration;
+    use std::net::Ipv4Addr;
+
+    #[test]
+    fn test_heartbeat_expiry_and_recovery() {
+        let mut reg = ClusterRegistry::new();
+        let t0 = Utc::now();
+        reg.register(MeshClusterEntry {
+            name: "cluster-a".to_string(),
+            cni: CniPlugin::Cilium,
+            pod_cidr: "10.244.0.0/16".parse().unwrap(),
+            service_cidr: "10.96.0.0/16".parse().unwrap(),
+            gateway_ip: IpAddr::V4(Ipv4Addr::new(172, 18, 0, 2)),
+            gateway_port: 51820,
+            status: ClusterMeshStatus::Connected,
+            joined_at: t0,
+        })
+        .unwrap();
+
+        reg.record_heartbeat("cluster-a", t0).unwrap();
+        assert_eq!(reg.last_heartbeat("cluster-a"), Some(t0));
+
+        // Within TTL -> still Connected.
+        assert!(reg.expire_stale_clusters(t0 + Duration::seconds(20), 60).is_empty());
+        assert_eq!(
+            reg.get("cluster-a").unwrap().status,
+            ClusterMeshStatus::Connected
+        );
+
+        // Past TTL -> marked Degraded.
+        let expired = reg.expire_stale_clusters(t0 + Duration::seconds(90), 60);
+        assert_eq!(expired, vec!["cluster-a".to_string()]);
+        assert_eq!(
+            reg.get("cluster-a").unwrap().status,
+            ClusterMeshStatus::Degraded
+        );
+
+        // New heartbeat recovers status to Connected.
+        reg.record_heartbeat("cluster-a", t0 + Duration::seconds(95))
+            .unwrap();
+        assert_eq!(
+            reg.get("cluster-a").unwrap().status,
+            ClusterMeshStatus::Connected
+        );
+    }
 }

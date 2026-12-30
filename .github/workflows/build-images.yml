@@ -68,6 +68,13 @@ jobs:
             context: .
             target: mesh-runtime
             tag: "1.1"
+            build_args: ""
+          - name: orchestra-mesh
+            dockerfile: deployments/docker/Dockerfile.mesh
+            context: .
+            target: mesh-runtime
+            tag: "1.1-frr"
+            build_args: "INSTALL_FRR=true"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -81,8 +88,13 @@ jobs:
           if [ -n "${{ matrix.target }}" ]; then
             TARGET_ARGS=(--target "${{ matrix.target }}")
           fi
+          BUILD_ARGS=()
+          if [ -n "${{ matrix.build_args }}" ]; then
+            BUILD_ARGS=(--build-arg "${{ matrix.build_args }}")
+          fi
           docker build \
             "${TARGET_ARGS[@]}" \
+            "${BUILD_ARGS[@]}" \
             --tag "${{ matrix.name }}:${{ matrix.tag }}" \
             -f "${{ matrix.dockerfile }}" \
             "${{ matrix.context }}"

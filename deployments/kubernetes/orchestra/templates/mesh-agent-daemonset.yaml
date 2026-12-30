@@ -45,8 +45,8 @@ spec:
             {{- end }}
             {{- if ((.Values.mesh.spec.routing).bgp).enabled }}
             - name: bgp
-              containerPort: {{ (.Values.mesh.spec.routing).bgp.port | default 179 }}
-              hostPort: {{ (.Values.mesh.spec.routing).bgp.port | default 179 }}
+              containerPort: {{ (.Values.mesh.spec.routing).bgp.port | default 1790 }}
+              hostPort: {{ (.Values.mesh.spec.routing).bgp.port | default 1790 }}
               protocol: TCP
             {{- end }}
           resources:

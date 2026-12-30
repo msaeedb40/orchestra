@@ -1,6 +1,11 @@
 //! Cross-cluster routing table management.
 
 pub mod bgpd;
+pub mod engine;
+pub mod frr;
+
+pub use engine::{BgpEngine, BgpEngineKind};
+pub use frr::{FrrConfig, FrrEngine};
 
 use ipnet::Ipv4Net;
 use orchestra_core::network::CniPlugin;

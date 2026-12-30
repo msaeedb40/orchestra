@@ -64,7 +64,16 @@ pub fn parse_dns_query(packet: &[u8]) -> Option<DnsQuery> {
     })
 }
 
+/// Returns true if `qname` belongs strictly to the `mesh.local` DNS zone.
+pub fn is_mesh_local_domain(qname: &str) -> bool {
+    let normalized = qname.trim_end_matches('.').to_ascii_lowercase();
+    normalized.ends_with(".mesh.local")
+}
+
 /// Builds a DNS response for `query` against `discovery` and `health`.
+///
+/// Returns `None` for queries outside `.mesh.local` so local `cluster.local`
+/// DNS resolution is never hijacked.
 pub fn build_dns_response(
     packet: &[u8],
     discovery: &ServiceDiscovery,
@@ -73,6 +82,9 @@ pub fn build_dns_response(
     ttl_secs: u32,
 ) -> Option<Vec<u8>> {
     let query = parse_dns_query(packet)?;
+    if !is_mesh_local_domain(&query.qname) {
+        return None;
+    }
     let answer_ipv4: Option<Ipv4Addr> = if query.qtype == QTYPE_A && query.qclass == QCLASS_IN {
         discovery
             .resolve_fqdn(&query.qname, local_cluster, health)
@@ -118,6 +130,14 @@ pub fn build_dns_response(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_is_mesh_local_domain_rejects_cluster_local() {
+        assert!(is_mesh_local_domain("checkout.payments.mesh.local"));
+        assert!(is_mesh_local_domain("API.PROD.MESH.LOCAL."));
+        assert!(!is_mesh_local_domain("kubernetes.default.svc.cluster.local"));
+        assert!(!is_mesh_local_domain("example.com"));
+    }
     use crate::health::HealthState;
     use crate::service_discovery::MeshEndpoint;
 

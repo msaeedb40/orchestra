@@ -35,6 +35,9 @@ jobs:
       - name: Setup Rust caching
         uses: Swatinem/rust-cache@v2
 
+      - name: Run Orchestra Mesh Unit & Compatibility Matrix Tests
+        run: cargo test -p orchestra-mesh
+
       - name: Run Workspace Tests
         run: cargo test --workspace
 

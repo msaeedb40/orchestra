@@ -29,6 +29,7 @@ pub const MESH_KIND: &str = "Mesh";
 pub const MESH_CRD_GROUP: &str = "mesh.orchestra.io";
 pub const MESH_CRD_VERSION: &str = "v1alpha1";
 pub const MESH_CRD_PLURAL: &str = "meshes";
+pub const MESH_FINALIZER: &str = "mesh.orchestra.io/cleanup";
 
 /// Canonical Kubernetes `Mesh` Custom Resource.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -51,6 +52,8 @@ pub struct MeshMetadata {
     pub namespace: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resource_version: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub finalizers: Vec<String>,
 }
 
 /// Desired state for an Orchestra Mesh (`Mesh.spec`).

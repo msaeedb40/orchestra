@@ -99,4 +99,65 @@ impl HealthManager {
     pub fn get_cluster_health(&self, cluster_name: &str) -> Option<&ClusterHealth> {
         self.clusters.get(cluster_name)
     }
+
+    /// Aggregates cluster health counts for liveness/readiness probes.
+    pub fn readiness_summary(&self) -> ReadinessSummary {
+        let mut healthy = 0usize;
+        let mut degraded = 0usize;
+        let mut unhealthy = 0usize;
+        for c in self.clusters.values() {
+            match c.state {
+                HealthState::Healthy => healthy += 1,
+                HealthState::Degraded => degraded += 1,
+                HealthState::Unhealthy | HealthState::Unknown => unhealthy += 1,
+            }
+        }
+        ReadinessSummary {
+            ready: unhealthy == 0,
+            healthy_clusters: healthy,
+            degraded_clusters: degraded,
+            unhealthy_clusters: unhealthy,
+        }
+    }
+}
+
+/// Aggregated readiness state across tracked mesh clusters.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReadinessSummary {
+    pub ready: bool,
+    pub healthy_clusters: usize,
+    pub degraded_clusters: usize,
+    pub unhealthy_clusters: usize,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_readiness_summary_and_wireguard_handshake_mapping() {
+        let mut hm = HealthManager::new();
+        assert!(hm.readiness_summary().ready);
+
+        assert_eq!(
+            hm.record_wireguard_handshake("cluster-a", Some(30), 2),
+            HealthState::Healthy
+        );
+        assert_eq!(
+            hm.record_wireguard_handshake("cluster-b", Some(240), 5),
+            HealthState::Degraded
+        );
+        let s1 = hm.readiness_summary();
+        assert!(s1.ready);
+        assert_eq!(s1.healthy_clusters, 1);
+        assert_eq!(s1.degraded_clusters, 1);
+
+        assert_eq!(
+            hm.record_wireguard_handshake("cluster-b", Some(600), 0),
+            HealthState::Unhealthy
+        );
+        let s2 = hm.readiness_summary();
+        assert!(!s2.ready);
+        assert_eq!(s2.unhealthy_clusters, 1);
+    }
 }
