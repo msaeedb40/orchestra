@@ -33,9 +33,9 @@ helm upgrade --install orchestra orchestra/orchestra \
 
 # Option 2: Install from a GitHub Release chart package (no repo clone required)
 helm upgrade --install orchestra \
-  https://github.com/msaeedb40/orchestra/releases/download/<tag>/orchestra-1.2.1.tgz \
+  https://github.com/msaeedb40/orchestra/releases/download/v1.2.6/orchestra-1.2.6.tgz \
   -n orchestra-system --create-namespace \
-  -f https://github.com/msaeedb40/orchestra/releases/download/<tag>/mesh-values.yaml
+  -f https://github.com/msaeedb40/orchestra/releases/download/v1.2.6/mesh-values.yaml
 
 # Option 3: From a local clone
 cd deployments/kubernetes/orchestra
@@ -115,8 +115,8 @@ resources:
 ## Verify Installation
 
 ```bash
-# Wait for pod
-kubectl -n orchestra rollout status deployment/orchestra
+# Wait for DaemonSet
+kubectl -n orchestra rollout status daemonset/orchestra
 
 # Forward gRPC port
 kubectl -n orchestra port-forward svc/orchestra 50051:50051 &
@@ -177,7 +177,7 @@ For mesh-specific `--set` flags (`mesh.*`, `community_mesh.*`), see [Cross-Clust
 | `--set` Flag | Default | Description |
 |---|---|---|
 | `image.tag` | `"latest"` (`"1.1"` in `mesh-values.yaml`) | `orchestra-daemon` image tag |
-| `docker.mode` | `"socket"` | Docker connection mode (`socket` or `tcp`) |
+| `docker.mode` | `"none"` | Docker connection mode (`none`, `socket`, or `tcp`) |
 | `docker.tcpHost` | `""` | Remote Docker host (when `docker.mode=tcp`) |
 | `containerd.enabled` | `true` | Mount host `containerd` socket as a `Socket` volume |
 | `containerd.socketPath` | `"/run/containerd/containerd.sock"` | Host path and mount path for `containerd.sock` |

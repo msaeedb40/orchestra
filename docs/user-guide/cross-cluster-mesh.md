@@ -8,11 +8,15 @@ Orchestra Mesh connects multiple Kubernetes clusters into one coordinated multi-
 
 - **Provider-neutral adapters (`provider_adapters/`)**: Read-only `CiliumAdapter` and `CalicoAdapter` implement the shared `CniProviderAdapter` trait; Orchestra never modifies Cilium- or Calico-owned eBPF programs, maps, or policy engines.
 - **WireGuard tunnels (`orch-*`)**: Managed independently (default interface `orch-net0`, UDP `51820`) with X25519 key generation, zero-downtime key rotation, automatic peer public key discovery (`GET /wireguard/pubkey` on `:9090`), and handshake/counter telemetry feeding health and connectivity state.
-- **Native Rust BGP (`routing/bgpd`)**: Authenticated peering over a single TCP `179` listener, CIDR overlap rejection (Pod and Service CIDRs), and route programming strictly inside dedicated Linux routing table `200`.
-- **Isolated eBPF & firewall**: BPF objects are pinned exclusively under `/sys/fs/bpf/orchestra/mesh/{programs,maps,links,pins}` and firewall rules live under `inet orchestra_mesh`.
-- **Global services & default-deny policy**: Services are exposed as `<service>.<namespace>.mesh.local` with local-cluster preference, health-aware failover, and default-deny cross-cluster authorization requiring explicit export and allow policy.
-- **Observability**: The agent exposes Prometheus metrics at `:9090/metrics`, BGP status at `:9090/bgp`, WireGuard public key at `:9090/wireguard/pubkey`, health at `:9090/healthz`, and structured audit logs (`orchestra_mesh::audit`).
-- **Container image**: Built via `deployments/docker/Dockerfile.mesh` (`--target mesh-runtime`) and `./scripts/build_mesh.sh --image` (or `./setup.sh --mesh-image`).
+- **Native Rust BGP (`routing/bgpd`) & Optional Isolated FRR (`routing/frr`)**: Engine-agnostic `BgpEngine` trait supporting both built-in native Rust `bgpd` (`native-bgpd`, default) and optional isolated FRRouting (`frr`, strictly scoped under `/run/orchestra/mesh/frr`). Authenticated peering over dedicated TCP port `1790` (rejects port `179` to prevent Calico BGP collisions), distinct per-peer ASN allocation (`allocate_peer_asn()`), CIDR overlap rejection (Pod and Service CIDRs), and route programming strictly inside dedicated Linux routing table `200`.
+- **Pinned CNI Compatibility Matrix**: Explicitly validated minor ranges enforced in `provider_adapters/compatibility.rs` — **Cilium `1.14–1.17`** and **Calico `3.26–3.29`**.
+- **Isolated eBPF & Safe Fallback**: BPF objects are pinned exclusively under `/sys/fs/bpf/orchestra/mesh/{programs,maps,links,pins}`, firewall rules live under `inet orchestra_mesh`, and `try_attach_mesh_hook()` falls back cleanly to `DataplaneAttachMode::BaselineFallback` (WireGuard + Netlink) if provider hooks occupy an interface.
+- **WireGuard Transport & Anti-Recursion**: Dual-stack `compute_tunnel_mtu()` (`1440` IPv4 / `1420` IPv6 on `1500` underlay; `1432` PPPoE) and `validate_no_endpoint_recursion()` prevent underlay endpoint loops inside `AllowedIPs`.
+- **Identity, Trust & Policy**: Cluster + `NodeIdentity` (with cluster cascade revocation), CRL fingerprint tracking and `TrustAuditEvent` logs, `PolicyDecision` audit metadata, and `authorize_exported_and_imported()` requiring both explicit export and import under default-deny.
+- **Global Services & DNS Hijack Guard**: Services are exposed as `<service>.<namespace>.mesh.local` with local-cluster preference, deterministic weighted load balancing, health-aware failover, and `is_mesh_local_domain()` preventing hijacking of `cluster.local`.
+- **Observability & Readiness**: Exposes Prometheus metrics at `:9090/metrics` (including `orchestra_mesh_policy_denies_total` and `orchestra_mesh_dns_queries_total`), `ReadinessSummary` at `:9090/healthz`, BGP status at `:9090/bgp`, WireGuard public key at `:9090/wireguard/pubkey`, and structured audit logs (`orchestra_mesh::audit`).
+- **Container Image**: Built via `deployments/docker/Dockerfile.mesh` (`--target mesh-runtime`) and `./scripts/build_mesh.sh --image` (add `--with-frr` to include optional FRRouting `bgpd`).
+- **Topology & Disconnect Policy**: Supports `gateway` (default) and `distributed` topologies, plus `retain-last-known-good` (default, 300s) and `withdraw-on-timeout` controller disconnect policies with `ReconcileBackoff` and monotonic `desired_state_version`.
 - **`containerd` Socket Mount & Lazy Docker Fallback**: Helm mounts `/run/containerd/containerd.sock` (`containerd.enabled: true`) into both `orchestrad` and `orchestra-mesh-agent` and exposes `CONTAINERD_SOCKET`. Set `--set docker.mode=none` for in-cluster `containerd`-only nodes (`orchestrad` starts in mesh-only mode via `DockerClient::connect_lazy()`).
 
 ---
@@ -100,10 +104,13 @@ helm upgrade --install orchestra ./deployments/kubernetes/orchestra \
 | `mesh.spec.transport.enabled` | `true` | Enable WireGuard tunnel transport |
 | `mesh.spec.transport.wireguardPort` | `51820` | WireGuard UDP listen port |
 | `mesh.spec.transport.tunnelInterface` | `"orch-net0"` | Orchestra-owned WireGuard interface |
-| `mesh.spec.routing.bgp.enabled` | `true` | Enable native Orchestra BGP peering and route exchange |
+| `mesh.spec.routing.topology` | `"gateway"` | Peer placement topology (`"gateway"` or `"distributed"`) |
+| `mesh.spec.routing.bgp.enabled` | `true` | Enable Orchestra BGP peering and route exchange |
+| `mesh.spec.routing.bgp.engine` | `"native-bgpd"` | BGP engine (`"native-bgpd"` or isolated `"frr"`) |
 | `mesh.spec.routing.bgp.localASN` | `64512` | Local BGP AS number (synced from Mesh CR `spec.routing.bgp.localASN` when `ORCHESTRA_MESH_BGP_LOCAL_ASN` is unset) |
-| `mesh.spec.routing.bgp.peerASN` | `64513` | Remote peer BGP AS number |
-| `mesh.spec.routing.bgp.port` | `179` | BGP TCP port |
+| `mesh.spec.routing.bgp.peerASN` | `64513` | Remote peer BGP AS number (auto-allocated distinctly per joined cluster) |
+| `mesh.spec.routing.bgp.port` | `1790` | Dedicated BGP TCP port (avoids Calico's default port `179`) |
+| `mesh.spec.disconnectPolicy` | `"retain-last-known-good"` | Controller disconnect behavior (`"retain-last-known-good"` or `"withdraw-on-timeout"`) |
 | `mesh.vip.enabled` | `true` | Enable `MeshVIP` cross-cluster VIP pooling |
 | `mesh.vip.namespace` | `"orchestra-system"` | Default namespace for `MeshVIP` services |
 | `mesh.spec.security.trustDomain` | `"mesh.local"` | Mesh trust and DNS domain |
@@ -200,7 +207,7 @@ spec:
       enabled: true
       localASN: 64512
       peerASN: 64513
-      port: 179
+      port: 1790
     wireguard:
       enabled: true
       tunnelInterface: orch-net0
@@ -230,10 +237,13 @@ spec:
 | `spec.transport.type` | String | Tunnel transport (`WireGuard`) |
 | `spec.transport.wireguardPort` | Integer | UDP port for WireGuard tunnels (default `51820`) |
 | `spec.transport.tunnelInterface` | String | Orchestra-owned interface name (must start with `orch-`, default `orch-net0`) |
-| `spec.routing.bgp.enabled` | Boolean | Enable native BGP peering and route exchange |
+| `spec.routing.topology` | String | Peer placement topology (`gateway` or `distributed`, default `gateway`) |
+| `spec.routing.bgp.enabled` | Boolean | Enable Orchestra BGP peering and route exchange |
+| `spec.routing.bgp.engine` | String | BGP engine (`native-bgpd` or isolated `frr`, default `native-bgpd`) |
 | `spec.routing.bgp.localASN` | Integer | Local BGP AS number (synced to `orchestra-mesh-agent` when `ORCHESTRA_MESH_BGP_LOCAL_ASN` is unset) |
 | `spec.routing.bgp.peerASN` | Integer | Remote peer BGP AS number |
-| `spec.routing.bgp.port` | Integer | BGP TCP listen port (default `179`) |
+| `spec.routing.bgp.port` | Integer | Dedicated BGP TCP listen port (default `1790`, avoids Calico port `179`) |
+| `spec.disconnectPolicy` | String | Controller disconnect policy (`retain-last-known-good` or `withdraw-on-timeout`) |
 | `clusters[].endpoint.publicKey` | String | Optional WireGuard peer public key (falls back to `ORCHESTRA_PEER_<NAME>_PUBKEY`, then auto-detect via `GET /wireguard/pubkey`) |
 | `clusters[].endpoint.persistentKeepalive` | Integer | Optional WireGuard keepalive interval in seconds (default `25`) |
 | `spec.security.trustDomain` | String | Mesh trust and DNS domain (default `mesh.local`) |
@@ -247,6 +257,23 @@ spec:
 | `clusters[].networking.serviceCIDR` | String | Non-overlapping Service CIDR (e.g. `10.96.0.0/12`, `10.112.0.0/12`, `10.128.0.0/12`, `10.144.0.0/12`) |
 | `clusters[].services.import` | List | Imported services (`namespace`, `name`) |
 | `clusters[].services.export` | List | Exported services (`namespace`, `name`) |
+
+---
+
+## Verification & Integration Tests (`v1.2.6`)
+
+Run the full `orchestra-mesh` unit and integration suite (**61 tests**):
+
+```bash
+cargo test -p orchestra-mesh
+```
+
+| Test File | Coverage |
+|---|---|
+| `tests/compatibility_matrix.rs` | 4-way directional CNI matrix (`Cilium↔Cilium`, `Cilium↔Calico`, `Calico↔Cilium`, `Calico↔Calico`), teardown & `community_mesh` isolation |
+| `tests/mesh_e2e.rs` | 4-cluster heterogeneous mesh lifecycle end-to-end |
+| `tests/orchestra_system_reachability.rs` | Phase 15: `mycluster0` (Cilium) ↔ `mycluster1` (Calico) `orchestra-system` services, `MeshVIP` (`10.201.0.50`/`10.201.0.51`), port `1790`, nftables `inet orchestra_mesh`, FRR `/32` VIP config, DNS failover |
+| `tests/wireguard_bgp_geo_mesh.rs` | WireGuard LAN/Internet UDP TX/RX, all BGP sessions `Established`, and 4-region cross-geographical mesh failover |
 
 > **CIDR validation:** `ClusterRegistry` rejects joining any cluster whose `podCIDR` **or** `serviceCIDR` overlaps an existing cluster. When using `/12` Service CIDRs, step the second octet by `16` (`10.96.0.0/12`, `10.112.0.0/12`, `10.128.0.0/12`, `10.144.0.0/12`).
 
