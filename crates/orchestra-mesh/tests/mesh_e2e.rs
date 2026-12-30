@@ -17,9 +17,10 @@ use orchestra_mesh::provider_adapters::calico::CalicoAdapter;
 use orchestra_mesh::provider_adapters::cilium::CiliumAdapter;
 use orchestra_mesh::provider_adapters::interface::CniProviderAdapter;
 use orchestra_mesh::reconciliation::MeshReconciler;
-use orchestra_mesh::routing::bgpd::BgpDaemon;
-use orchestra_mesh::routing::bgpd::fsm::{BgpEvent, BgpState};
-use orchestra_mesh::routing::bgpd::messages::{BgpMessage, BgpUpdate};
+use orchestra_mesh::routing::BgpEngine;
+use orchestra_mesh::routing::frr::{FrrConfig, FrrEngine};
+use orchestra_mesh::routing::types::fsm::{BgpEvent, BgpState};
+use orchestra_mesh::routing::types::messages::{BgpMessage, BgpUpdate};
 use orchestra_mesh::service_discovery::{MeshEndpoint, ServiceDiscovery};
 use orchestra_mesh::tunnel::wireguard::{parse_wg_dump, validate_orchestra_interface};
 use orchestra_mesh::{MeshControlPlane, MeshError};
@@ -117,7 +118,13 @@ fn test_four_cluster_heterogeneous_mesh_end_to_end() {
     }
 
     // 3. BGP peering, authenticated route advertisement, and clean withdrawal.
-    let mut bgpd = BgpDaemon::new(64512, IpAddr::V4(Ipv4Addr::new(192, 168, 1, 10)));
+    let mut bgpd = FrrEngine::new(FrrConfig {
+        local_asn: 64512,
+        router_id: IpAddr::V4(Ipv4Addr::new(192, 168, 1, 10)),
+        listen_port: 1790,
+        ..Default::default()
+    })
+    .unwrap();
     bgpd.filter
         .set_local_cidrs(vec!["10.10.0.0/16".parse().unwrap()]);
 

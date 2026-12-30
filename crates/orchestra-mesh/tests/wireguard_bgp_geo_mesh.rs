@@ -8,7 +8,8 @@ use orchestra_core::network::CniPlugin;
 use orchestra_mesh::MeshControlPlane;
 use orchestra_mesh::health::HealthState;
 use orchestra_mesh::policy::{MeshAccessPolicy, PolicyAction};
-use orchestra_mesh::routing::bgpd::fsm::BgpState;
+use orchestra_mesh::routing::BgpEngine;
+use orchestra_mesh::routing::types::fsm::BgpState;
 use orchestra_mesh::service_discovery::MeshEndpoint;
 use orchestra_mesh::service_discovery::dns::build_dns_response;
 use orchestra_mesh::tunnel::TunnelState;
@@ -115,7 +116,7 @@ fn test_wireguard_tx_rx_all_bgp_established_and_geo_mesh() {
     }
 
     // 1. Verify ALL BGP sessions are Established and running with distinct ASNs.
-    let bgp_snap = mesh.dataplane.routing.bgpd.status_snapshot(true, 1790);
+    let bgp_snap = mesh.dataplane.routing.frr.status_snapshot(true, 1790);
     assert!(bgp_snap.peer_count >= 3, "expected BGP peers registered");
     assert_eq!(
         bgp_snap.established_sessions, bgp_snap.peer_count,

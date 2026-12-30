@@ -136,52 +136,52 @@ async fn main() {
     let bgp_port: u16 = std::env::var("ORCHESTRA_MESH_BGP_PORT")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(179);
-    control_plane.dataplane.routing.bgpd.local_asn = bgp_local_asn;
-    let shared_bgpd = std::sync::Arc::new(tokio::sync::RwLock::new(
-        control_plane.dataplane.routing.bgpd.clone(),
-    ));
+        .unwrap_or(1790);
+    control_plane.dataplane.routing.frr.config.local_asn = bgp_local_asn;
+    control_plane.dataplane.routing.frr.config.listen_port = bgp_port;
 
     if bgp_enabled {
-        let bgp_bind = format!("0.0.0.0:{bgp_port}");
-        let listener_bgpd = shared_bgpd.clone();
-        tokio::spawn(async move {
-            match tokio::net::TcpListener::bind(&bgp_bind).await {
-                Ok(listener) => {
-                    eprintln!(
-                        "[orchestra-mesh] bgpd TCP listener UP on {bgp_bind} (ASN {bgp_local_asn})"
-                    );
-                    loop {
-                        match listener.accept().await {
-                            Ok((sock, peer_addr)) => {
-                                eprintln!(
-                                    "[orchestra-mesh] bgpd accepted peer TCP connection from {peer_addr}"
-                                );
-                                let conn_bgpd = listener_bgpd.clone();
-                                tokio::spawn(async move {
-                                    if let Err(e) =
-                                        orchestra_mesh::routing::bgpd::session::serve_inbound_peer(
-                                            sock, peer_addr, conn_bgpd,
-                                        )
-                                        .await
-                                    {
-                                        eprintln!(
-                                            "[orchestra-mesh] bgpd peer session {peer_addr} ended: {e}"
-                                        );
-                                    }
-                                });
-                            }
-                            Err(e) => {
-                                eprintln!("[orchestra-mesh] bgpd accept error on {bgp_bind}: {e}");
-                            }
-                        }
+        match control_plane.dataplane.routing.init_bgpd() {
+            Ok(Some(mut cmd)) => {
+                eprintln!(
+                    "[orchestra-mesh] initializing isolated FRR bgpd on port {bgp_port} (ASN {bgp_local_asn})"
+                );
+                match cmd.spawn() {
+                    Ok(child) => {
+                        let pid = child.id();
+                        control_plane
+                            .dataplane
+                            .routing
+                            .frr_supervisor
+                            .mark_running(pid);
+                        eprintln!("[orchestra-mesh] FRR bgpd started (pid={pid})");
+                    }
+                    Err(e) => {
+                        let msg = format!("failed to spawn FRR bgpd: {e}");
+                        control_plane
+                            .dataplane
+                            .routing
+                            .frr_supervisor
+                            .mark_failed(&msg);
+                        eprintln!("[orchestra-mesh] {msg}");
                     }
                 }
-                Err(e) => {
-                    eprintln!("[orchestra-mesh] bgpd failed to bind {bgp_bind}: {e}");
-                }
             }
-        });
+            Ok(None) => {
+                eprintln!(
+                    "[orchestra-mesh] FRR bgpd config rendered at {}; binary not installed (build with --with-frr)",
+                    control_plane.dataplane.routing.frr.config.config_path
+                );
+            }
+            Err(e) => {
+                control_plane
+                    .dataplane
+                    .routing
+                    .frr_supervisor
+                    .mark_failed(e.to_string());
+                eprintln!("[orchestra-mesh] FRR bgpd init failed: {e}");
+            }
+        }
     }
 
     let wg_enabled = std::env::var("ORCHESTRA_MESH_WIREGUARD_ENABLED")
@@ -337,33 +337,39 @@ async fn main() {
                             if let Some(ref bgp) = m.spec.routing.bgp
                                 && bgp.local_asn > 0
                             {
-                                control_plane.dataplane.routing.bgpd.local_asn = bgp.local_asn;
+                                control_plane.dataplane.routing.frr.config.local_asn = bgp.local_asn;
                                 break;
                             }
                         }
                     }
 
-                    // Advertise local cluster Pod CIDR into bgpd RIB-Out & publish /bgp status snapshot.
+                    // Advertise local cluster Pod CIDR into FRR RIB-Out, refresh bgpd.conf & publish /bgp status snapshot.
                     if bgp_enabled {
+                        use orchestra_mesh::routing::BgpEngine;
                         if let Some(local_entry) = control_plane.registry.get(&cluster_name).cloned() {
-                            control_plane.dataplane.routing.bgpd.router_id = local_entry.gateway_ip;
-                            control_plane.dataplane.routing.bgpd.advertise_local_prefix(
+                            control_plane.dataplane.routing.frr.config.router_id = local_entry.gateway_ip;
+                            control_plane.dataplane.routing.frr.advertise_local_prefix(
                                 local_entry.pod_cidr,
                                 local_entry.gateway_ip,
                                 &tunnel_interface,
                             );
                         }
+                        let _ = control_plane
+                            .dataplane
+                            .routing
+                            .frr_supervisor
+                            .write_config_atomic(&control_plane.dataplane.routing.frr);
                         let bgp_snap = control_plane
                             .dataplane
                             .routing
-                            .bgpd
+                            .frr
                             .status_snapshot(bgp_enabled, bgp_port);
                         if let Ok(json) = serde_json::to_string_pretty(&bgp_snap) {
                             metrics.update_bgp_status(format!("{json}\n"));
                         }
                         eprintln!(
-                            "[orchestra-mesh] bgpd {}",
-                            control_plane.dataplane.routing.bgpd.summary_line(bgp_port)
+                            "[orchestra-mesh] frr-bgpd {}",
+                            control_plane.dataplane.routing.frr.summary_line(bgp_port)
                         );
                     }
 

@@ -78,6 +78,42 @@ impl FrrSupervisor {
         Ok(target)
     }
 
+    /// Resolves the FRR `bgpd` binary path from `ORCHESTRA_FRR_BGPD_BIN` or standard locations.
+    pub fn resolve_bgpd_binary() -> Option<String> {
+        if let Ok(custom) = std::env::var("ORCHESTRA_FRR_BGPD_BIN")
+            && !custom.is_empty()
+            && Path::new(&custom).exists()
+        {
+            return Some(custom);
+        }
+        for candidate in ["/usr/lib/frr/bgpd", "/usr/sbin/bgpd"] {
+            if Path::new(candidate).exists() {
+                return Some(candidate.to_string());
+            }
+        }
+        None
+    }
+
+    /// Initializes the isolated FRR `bgpd` runtime:
+    /// 1. Validates config/socket/PID path isolation.
+    /// 2. Creates the isolated `vtysh` socket directory.
+    /// 3. Atomically writes `bgpd.conf`.
+    /// 4. Returns the prepared startup `Command` (when an FRR `bgpd` binary is present).
+    pub fn init_bgpd(&mut self, engine: &FrrEngine) -> Result<Option<Command>, MeshError> {
+        engine.config.validate_isolation()?;
+        fs::create_dir_all(&engine.config.vtysh_socket_dir).map_err(|e| {
+            MeshError::BgpError(format!(
+                "failed to create isolated FRR vtysh socket dir '{}': {e}",
+                engine.config.vtysh_socket_dir
+            ))
+        })?;
+        self.write_config_atomic(engine)?;
+        match Self::resolve_bgpd_binary() {
+            Some(bin) => Ok(Some(self.build_start_command(engine, &bin)?)),
+            None => Ok(None),
+        }
+    }
+
     /// Builds a `Command` to start the isolated FRR `bgpd` binary.
     pub fn build_start_command(
         &self,

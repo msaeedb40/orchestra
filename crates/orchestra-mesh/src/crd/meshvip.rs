@@ -4,7 +4,8 @@
 use crate::control_plane::MeshControlPlane;
 use crate::crd::MeshCondition;
 use crate::error::MeshError;
-use crate::routing::bgpd::messages::{BgpMessage, BgpUpdate};
+use crate::routing::engine::BgpEngine;
+use crate::routing::types::messages::{BgpMessage, BgpUpdate};
 use crate::service_discovery::MeshEndpoint;
 use ipnet::Ipv4Net;
 use serde::{Deserialize, Serialize};
@@ -489,11 +490,11 @@ pub fn reconcile_mesh_vip(
             let vip_prefix = Ipv4Net::new(v4, 32).unwrap();
             cp.dataplane
                 .routing
-                .bgpd
+                .frr
                 .advertise_local_prefix(vip_prefix, ip, wg_iface);
 
             // If peering exists for this cluster and is established, record the update.
-            let _ = cp.dataplane.routing.bgpd.handle_message(
+            let _ = cp.dataplane.routing.frr.handle_message(
                 &alloc.cluster,
                 BgpMessage::Update(BgpUpdate {
                     advertised: vec![vip_prefix],

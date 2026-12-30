@@ -1,16 +1,18 @@
-//! Cross-cluster routing table management.
+//! Cross-cluster routing table management backed by isolated FRRouting (`frr`) `bgpd`.
 
-pub mod bgpd;
 pub mod engine;
 pub mod frr;
+pub mod types;
 
 pub use engine::{BgpEngine, BgpEngineKind};
-pub use frr::{FrrConfig, FrrEngine};
+pub use frr::{FrrConfig, FrrEngine, FrrProcessState, FrrSupervisor};
 
+use crate::error::MeshError;
 use ipnet::Ipv4Net;
 use orchestra_core::network::CniPlugin;
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr};
+use std::process::Command;
 
 /// A cross-cluster route entry programmed by Orchestra Mesh.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,11 +24,12 @@ pub struct MeshRoute {
     pub cni_target: CniPlugin,
 }
 
-/// Manages cross-cluster routes without modifying local CNI routing tables.
+/// Manages cross-cluster routes using isolated FRR `bgpd` without modifying local CNI routing tables.
 #[derive(Debug, Clone, Default)]
 pub struct RoutingManager {
     routes: Vec<MeshRoute>,
-    pub bgpd: bgpd::BgpDaemon,
+    pub frr: FrrEngine,
+    pub frr_supervisor: FrrSupervisor,
 }
 
 impl RoutingManager {
@@ -34,10 +37,16 @@ impl RoutingManager {
         Self::default()
     }
 
-    /// Synchronizes `MeshRoute` entries from `bgpd` Loc-RIB for `source_cluster`.
-    pub fn sync_from_bgpd(&mut self, source_cluster: &str, cni_target: CniPlugin) {
+    /// Initializes the isolated FRR `bgpd` configuration, `vtysh` socket directory,
+    /// and returns the prepared `bgpd` start command if an FRR binary is installed.
+    pub fn init_bgpd(&mut self) -> Result<Option<Command>, MeshError> {
+        self.frr_supervisor.init_bgpd(&self.frr)
+    }
+
+    /// Synchronizes `MeshRoute` entries from FRR Loc-RIB for `source_cluster`.
+    pub fn sync_from_frr(&mut self, source_cluster: &str, cni_target: CniPlugin) {
         self.routes.retain(|r| r.source_cluster != source_cluster);
-        for entry in self.bgpd.rib.loc_rib() {
+        for entry in self.frr.rib.loc_rib() {
             self.routes.push(MeshRoute {
                 source_cluster: source_cluster.to_string(),
                 target_cluster: entry.peer_cluster.clone(),
@@ -48,22 +57,22 @@ impl RoutingManager {
         }
     }
 
-    /// Returns a formatted summary of live BGP sessions and Loc-RIB routes
+    /// Returns a formatted summary of live FRR BGP sessions and Loc-RIB routes
     /// suitable for `orchestra mesh routes list`.
     pub fn bgp_routes_summary(&self) -> Vec<String> {
-        self.bgpd
+        self.frr
             .rib
             .loc_rib()
             .into_iter()
             .map(|r| {
                 let state = self
-                    .bgpd
+                    .frr
                     .peers
                     .get(&r.peer_cluster)
                     .map(|p| p.state.to_string())
                     .unwrap_or_else(|| "Unknown".to_string());
                 format!(
-                    "{} via {} dev {} [bgp={} asn={} path={:?}]",
+                    "{} via {} dev {} [frr-bgp={} asn={} path={:?}]",
                     r.prefix, r.next_hop, r.tunnel_interface, state, r.peer_asn, r.as_path
                 )
             })

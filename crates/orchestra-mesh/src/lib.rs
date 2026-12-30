@@ -364,10 +364,11 @@ peerPubKeyBase64=\t(none)\t192.168.2.10:51820\t10.20.0.0/16\t1700000000\t4096\t8
     }
 
     #[test]
-    fn test_bgpd_fsm_auth_route_filtering_and_withdrawal() {
-        use crate::routing::bgpd::BgpDaemon;
-        use crate::routing::bgpd::fsm::{BgpEvent, BgpState};
-        use crate::routing::bgpd::messages::{
+    fn test_frr_bgpd_fsm_auth_route_filtering_and_withdrawal() {
+        use crate::routing::BgpEngine;
+        use crate::routing::frr::{FrrConfig, FrrEngine};
+        use crate::routing::types::fsm::{BgpEvent, BgpState};
+        use crate::routing::types::messages::{
             BgpMessage, BgpMessageType, BgpUpdate, decode_header, encode_header,
         };
 
@@ -375,7 +376,13 @@ peerPubKeyBase64=\t(none)\t192.168.2.10:51820\t10.20.0.0/16\t1700000000\t4096\t8
         let hdr = encode_header(BgpMessageType::Keepalive, 0).unwrap();
         assert_eq!(decode_header(&hdr).unwrap(), (BgpMessageType::Keepalive, 0));
 
-        let mut bgpd = BgpDaemon::new(64512, IpAddr::V4(Ipv4Addr::new(192, 168, 1, 10)));
+        let mut bgpd = FrrEngine::new(FrrConfig {
+            local_asn: 64512,
+            router_id: IpAddr::V4(Ipv4Addr::new(192, 168, 1, 10)),
+            listen_port: 1790,
+            ..Default::default()
+        })
+        .unwrap();
         bgpd.filter
             .set_local_cidrs(vec!["10.10.0.0/16".parse().unwrap()]);
 

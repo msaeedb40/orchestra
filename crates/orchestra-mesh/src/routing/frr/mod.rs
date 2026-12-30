@@ -12,12 +12,12 @@ use crate::error::MeshError;
 use crate::provider_adapters::linux::backend::NetworkBackend;
 use crate::provider_adapters::linux::interfaces::is_orchestra_mesh_interface;
 use crate::provider_adapters::linux::routes::ORCHESTRA_ROUTE_TABLE;
-use crate::routing::bgpd::filter::{PeerRoutePolicy, RouteFilter};
-use crate::routing::bgpd::fsm::{BgpEvent, BgpState, transition};
-use crate::routing::bgpd::messages::{BgpMessage, BgpUpdate};
-use crate::routing::bgpd::rib::{BgpRib, BgpRouteEntry};
-use crate::routing::bgpd::{BgpPeer, BgpStatusSnapshot};
 use crate::routing::engine::{BgpEngine, BgpEngineKind};
+use crate::routing::types::filter::{PeerRoutePolicy, RouteFilter};
+use crate::routing::types::fsm::{BgpEvent, BgpState, transition};
+use crate::routing::types::messages::{BgpMessage, BgpUpdate};
+use crate::routing::types::rib::{BgpRib, BgpRouteEntry};
+use crate::routing::types::{BgpPeer, BgpStatusSnapshot};
 use ipnet::Ipv4Net;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -96,9 +96,20 @@ impl FrrConfig {
 #[derive(Debug, Clone)]
 pub struct FrrEngine {
     pub config: FrrConfig,
-    peers: HashMap<String, BgpPeer>,
-    filter: RouteFilter,
-    rib: BgpRib,
+    pub peers: HashMap<String, BgpPeer>,
+    pub filter: RouteFilter,
+    pub rib: BgpRib,
+}
+
+impl Default for FrrEngine {
+    fn default() -> Self {
+        Self {
+            config: FrrConfig::default(),
+            peers: HashMap::new(),
+            filter: RouteFilter::new(),
+            rib: BgpRib::new(),
+        }
+    }
 }
 
 impl FrrEngine {
@@ -111,6 +122,25 @@ impl FrrEngine {
             filter: RouteFilter::new(),
             rib: BgpRib::new(),
         })
+    }
+
+    /// Formats a concise single-line summary of FRR peers, sessions, advertisements, and routes.
+    pub fn summary_line(&self, listen_port: u16) -> String {
+        let established = self
+            .peers
+            .values()
+            .filter(|p| p.state == BgpState::Established)
+            .count();
+        format!(
+            "engine=frr asn={} port={} peers={} established={} rib_in={} loc_rib={} rib_out={}",
+            self.config.local_asn,
+            listen_port,
+            self.peers.len(),
+            established,
+            self.rib.rib_in_len(),
+            self.rib.loc_rib().len(),
+            self.rib.rib_out().len(),
+        )
     }
 
     /// Builds `vtysh` CLI arguments bound strictly to Orchestra's isolated socket dir.

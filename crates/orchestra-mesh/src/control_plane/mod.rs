@@ -10,8 +10,9 @@ use crate::load_balancing::LoadBalancer;
 use crate::policy::PolicyManager;
 use crate::reconciliation::{MeshReconciler, ReconciliationReport};
 use crate::routing::MeshRoute;
-use crate::routing::bgpd::fsm::BgpEvent;
-use crate::routing::bgpd::messages::{BgpMessage, BgpUpdate};
+use crate::routing::engine::BgpEngine;
+use crate::routing::types::fsm::BgpEvent;
+use crate::routing::types::messages::{BgpMessage, BgpUpdate};
 use crate::service_discovery::{GlobalService, MeshEndpoint, ServiceDiscovery};
 use crate::trust::TrustManager;
 use crate::tunnel::TunnelManager;
@@ -126,11 +127,11 @@ impl MeshControlPlane {
     /// Allocates the next unused BGP peer ASN, avoiding `local_asn` and all
     /// ASNs already assigned to existing peers.
     fn allocate_peer_asn(&self) -> u32 {
-        let local_asn = self.dataplane.routing.bgpd.local_asn;
+        let local_asn = self.dataplane.routing.frr.config.local_asn;
         let used: std::collections::HashSet<u32> = self
             .dataplane
             .routing
-            .bgpd
+            .frr
             .peers
             .values()
             .map(|p| p.asn)
@@ -219,10 +220,10 @@ impl MeshControlPlane {
                 .establish_tunnel(&name, &peer.name, peer.gateway_ip, peer.gateway_port);
             self.connectivity.mark_connected(&name, &peer.name, 1);
             let tunnel_iface = self.resolved_tunnel_interface().to_string();
-            // Register BGP peering session for the remote cluster over WireGuard.
-            if !self.dataplane.routing.bgpd.peers.contains_key(&peer.name) {
+            // Register BGP peering session for the remote cluster over WireGuard via FRR.
+            if !self.dataplane.routing.frr.peers.contains_key(&peer.name) {
                 let peer_asn = self.allocate_peer_asn();
-                self.dataplane.routing.bgpd.add_peer(
+                self.dataplane.routing.frr.add_peer(
                     &peer.name,
                     peer_asn,
                     peer.gateway_ip,
@@ -233,14 +234,14 @@ impl MeshControlPlane {
                 let _ = self
                     .dataplane
                     .routing
-                    .bgpd
+                    .frr
                     .apply_event(&peer.name, BgpEvent::Start);
                 let _ = self
                     .dataplane
                     .routing
-                    .bgpd
+                    .frr
                     .apply_event(&peer.name, BgpEvent::TcpConnected);
-                let _ = self.dataplane.routing.bgpd.handle_message(
+                let _ = self.dataplane.routing.frr.handle_message(
                     &peer.name,
                     BgpMessage::Open {
                         asn: peer_asn,
@@ -252,9 +253,9 @@ impl MeshControlPlane {
                 let _ = self
                     .dataplane
                     .routing
-                    .bgpd
+                    .frr
                     .handle_message(&peer.name, BgpMessage::Keepalive);
-                let _ = self.dataplane.routing.bgpd.handle_message(
+                let _ = self.dataplane.routing.frr.handle_message(
                     &peer.name,
                     BgpMessage::Update(BgpUpdate {
                         advertised: vec![peer.pod_cidr],
@@ -295,7 +296,7 @@ impl MeshControlPlane {
         self.discovery.remove_cluster_services(cluster_name);
         self.tunnels.remove_cluster_tunnels(cluster_name);
         self.connectivity.remove_cluster(cluster_name);
-        self.dataplane.routing.bgpd.remove_peer(cluster_name);
+        self.dataplane.routing.frr.remove_peer(cluster_name);
         self.dataplane.routing.remove_cluster_routes(cluster_name);
         self.desired_state_version = self.desired_state_version.saturating_add(1);
         self.reconcile();
@@ -402,7 +403,7 @@ mod tests {
         let mut cp = MeshControlPlane::new();
         cp.enable();
         cp.init().unwrap();
-        let local_asn = cp.dataplane.routing.bgpd.local_asn;
+        let local_asn = cp.dataplane.routing.frr.config.local_asn;
 
         cp.join_cluster(
             "cluster-a",
@@ -432,7 +433,7 @@ mod tests {
         )
         .unwrap();
 
-        let peers = cp.dataplane.routing.bgpd.list_peers();
+        let peers = cp.dataplane.routing.frr.list_peers();
         let mut seen = std::collections::HashSet::new();
         for peer in peers {
             assert_ne!(peer.asn, local_asn);
