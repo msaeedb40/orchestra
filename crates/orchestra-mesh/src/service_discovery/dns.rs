@@ -135,7 +135,9 @@ mod tests {
     fn test_is_mesh_local_domain_rejects_cluster_local() {
         assert!(is_mesh_local_domain("checkout.payments.mesh.local"));
         assert!(is_mesh_local_domain("API.PROD.MESH.LOCAL."));
-        assert!(!is_mesh_local_domain("kubernetes.default.svc.cluster.local"));
+        assert!(!is_mesh_local_domain(
+            "kubernetes.default.svc.cluster.local"
+        ));
         assert!(!is_mesh_local_domain("example.com"));
     }
     use crate::health::HealthState;

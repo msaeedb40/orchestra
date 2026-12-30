@@ -219,7 +219,10 @@ mod tests {
         assert_eq!(tm.audit_log().len(), 4);
         assert_eq!(tm.audit_log()[0].action, TrustAuditAction::BundleRegistered);
         assert_eq!(tm.audit_log()[1].action, TrustAuditAction::BundleRotated);
-        assert_eq!(tm.audit_log()[2].action, TrustAuditAction::RotationFinalized);
+        assert_eq!(
+            tm.audit_log()[2].action,
+            TrustAuditAction::RotationFinalized
+        );
         assert_eq!(tm.audit_log()[3].action, TrustAuditAction::BundleRevoked);
     }
 }

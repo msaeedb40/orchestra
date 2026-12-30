@@ -208,7 +208,10 @@ mod tests {
         assert_eq!(reg.last_heartbeat("cluster-a"), Some(t0));
 
         // Within TTL -> still Connected.
-        assert!(reg.expire_stale_clusters(t0 + Duration::seconds(20), 60).is_empty());
+        assert!(
+            reg.expire_stale_clusters(t0 + Duration::seconds(20), 60)
+                .is_empty()
+        );
         assert_eq!(
             reg.get("cluster-a").unwrap().status,
             ClusterMeshStatus::Connected

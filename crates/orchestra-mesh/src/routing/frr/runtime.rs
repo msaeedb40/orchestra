@@ -79,7 +79,11 @@ impl FrrSupervisor {
     }
 
     /// Builds a `Command` to start the isolated FRR `bgpd` binary.
-    pub fn build_start_command(&self, engine: &FrrEngine, binary: &str) -> Result<Command, MeshError> {
+    pub fn build_start_command(
+        &self,
+        engine: &FrrEngine,
+        binary: &str,
+    ) -> Result<Command, MeshError> {
         engine.config.validate_isolation()?;
         let mut cmd = Command::new(binary);
         cmd.args(engine.bgpd_daemon_args());
@@ -162,7 +166,9 @@ mod tests {
         assert_eq!(sup.last_written_config(), Some(written.as_path()));
         let contents = fs::read_to_string(&written).unwrap();
         assert!(contents.contains("router bgp 64512"));
-        assert!(contents.contains("ip prefix-list ORCH_PL_IN_CLUSTER_B seq 10 permit 10.245.0.0/16"));
+        assert!(
+            contents.contains("ip prefix-list ORCH_PL_IN_CLUSTER_B seq 10 permit 10.245.0.0/16")
+        );
 
         let start_cmd = sup.build_start_command(&frr, "/usr/lib/frr/bgpd").unwrap();
         let args: Vec<String> = start_cmd

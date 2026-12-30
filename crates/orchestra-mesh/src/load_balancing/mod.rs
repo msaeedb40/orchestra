@@ -167,7 +167,9 @@ mod tests {
         let mut count_a1 = 0;
         let mut count_a2 = 0;
         for _ in 0..8 {
-            let ep = lb.select_weighted_endpoint(&svc, "cluster-a", &health).unwrap();
+            let ep = lb
+                .select_weighted_endpoint(&svc, "cluster-a", &health)
+                .unwrap();
             assert_eq!(ep.cluster_name, "cluster-a");
             if ep.ip == IpAddr::V4(Ipv4Addr::new(10, 244, 1, 1)) {
                 count_a1 += 1;

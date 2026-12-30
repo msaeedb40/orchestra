@@ -143,7 +143,11 @@ impl FrrEngine {
     pub fn render_config(&self) -> String {
         let mut out = String::new();
         let _ = writeln!(out, "! Managed by Orchestra Mesh (FrrEngine). Do not edit.");
-        let _ = writeln!(out, "! Isolated route table: {}", self.config.route_table_id);
+        let _ = writeln!(
+            out,
+            "! Isolated route table: {}",
+            self.config.route_table_id
+        );
         let _ = writeln!(out, "frr defaults traditional");
         let _ = writeln!(out, "hostname orchestra-mesh-bgpd");
         let _ = writeln!(out, "no ipv6 forwarding");
@@ -156,11 +160,7 @@ impl FrrEngine {
 
         let peers = self.list_peers();
         for peer in &peers {
-            let _ = writeln!(
-                out,
-                " neighbor {} remote-as {}",
-                peer.address, peer.asn
-            );
+            let _ = writeln!(out, " neighbor {} remote-as {}", peer.address, peer.asn);
             let _ = writeln!(
                 out,
                 " neighbor {} description orchestra-peer-{}",
@@ -363,7 +363,12 @@ impl BgpEngine for FrrEngine {
         }
     }
 
-    fn advertise_local_prefix(&mut self, prefix: Ipv4Net, next_hop: IpAddr, tunnel_interface: &str) {
+    fn advertise_local_prefix(
+        &mut self,
+        prefix: Ipv4Net,
+        next_hop: IpAddr,
+        tunnel_interface: &str,
+    ) {
         self.rib.advertise_local(BgpRouteEntry {
             prefix,
             peer_cluster: "local".to_string(),
@@ -496,7 +501,11 @@ mod tests {
         assert_eq!(engine.kind().to_string(), "frr");
         assert_eq!(engine.local_asn(), 64512);
 
-        engine.advertise_local_prefix(local_cidr, IpAddr::V4(Ipv4Addr::new(172, 18, 0, 2)), "orch-wg0");
+        engine.advertise_local_prefix(
+            local_cidr,
+            IpAddr::V4(Ipv4Addr::new(172, 18, 0, 2)),
+            "orch-wg0",
+        );
         engine.add_peer(
             "cluster-b",
             64513,

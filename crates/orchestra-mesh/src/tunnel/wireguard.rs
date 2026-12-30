@@ -321,9 +321,9 @@ pub fn validate_no_endpoint_recursion(
     allowed_ips: &[String],
 ) -> Result<(), MeshError> {
     for raw in allowed_ips {
-        let net: ipnet::IpNet = raw.parse().map_err(|e| {
-            MeshError::TunnelError(format!("invalid AllowedIPs CIDR '{raw}': {e}"))
-        })?;
+        let net: ipnet::IpNet = raw
+            .parse()
+            .map_err(|e| MeshError::TunnelError(format!("invalid AllowedIPs CIDR '{raw}': {e}")))?;
         if net.contains(&endpoint_ip) {
             return Err(MeshError::TunnelError(format!(
                 "AllowedIPs entry '{net}' captures peer underlay endpoint {endpoint_ip} (route recursion)"
@@ -349,22 +349,12 @@ mod tests {
     #[test]
     fn test_validate_no_endpoint_recursion_dual_stack() {
         let v4_ep = IpAddr::V4(Ipv4Addr::new(172, 19, 0, 2));
-        assert!(
-            validate_no_endpoint_recursion(v4_ep, &["10.245.0.0/16".to_string()]).is_ok()
-        );
-        assert!(
-            validate_no_endpoint_recursion(v4_ep, &["172.19.0.0/16".to_string()]).is_err()
-        );
-        assert!(
-            validate_no_endpoint_recursion(v4_ep, &["0.0.0.0/0".to_string()]).is_err()
-        );
+        assert!(validate_no_endpoint_recursion(v4_ep, &["10.245.0.0/16".to_string()]).is_ok());
+        assert!(validate_no_endpoint_recursion(v4_ep, &["172.19.0.0/16".to_string()]).is_err());
+        assert!(validate_no_endpoint_recursion(v4_ep, &["0.0.0.0/0".to_string()]).is_err());
 
         let v6_ep = IpAddr::V6(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 2));
-        assert!(
-            validate_no_endpoint_recursion(v6_ep, &["fd00:1::/64".to_string()]).is_ok()
-        );
-        assert!(
-            validate_no_endpoint_recursion(v6_ep, &["2001:db8::/32".to_string()]).is_err()
-        );
+        assert!(validate_no_endpoint_recursion(v6_ep, &["fd00:1::/64".to_string()]).is_ok());
+        assert!(validate_no_endpoint_recursion(v6_ep, &["2001:db8::/32".to_string()]).is_err());
     }
 }

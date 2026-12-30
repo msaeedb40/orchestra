@@ -276,30 +276,47 @@ mod tests {
         // Unexported denied.
         assert!(
             pm.authorize_exported_and_imported(
-                "cluster-a", "frontend", "cluster-b", "payments", "checkout", false, true
+                "cluster-a",
+                "frontend",
+                "cluster-b",
+                "payments",
+                "checkout",
+                false,
+                true
             )
             .is_err()
         );
         // Unimported denied.
         assert!(
             pm.authorize_exported_and_imported(
-                "cluster-a", "frontend", "cluster-b", "payments", "checkout", true, false
+                "cluster-a",
+                "frontend",
+                "cluster-b",
+                "payments",
+                "checkout",
+                true,
+                false
             )
             .is_err()
         );
         // Both exported & imported + rule match -> Allow with matched rule name.
         let decision = pm
             .authorize_exported_and_imported(
-                "cluster-a", "frontend", "cluster-b", "payments", "checkout", true, true
+                "cluster-a",
+                "frontend",
+                "cluster-b",
+                "payments",
+                "checkout",
+                true,
+                true,
             )
             .unwrap();
         assert_eq!(decision.action, PolicyAction::Allow);
         assert_eq!(decision.matched_rule.as_deref(), Some("allow-checkout"));
 
         // Non-matching service -> default Deny with matched_rule = None.
-        let denied = pm.authorize_with_decision(
-            "cluster-a", "frontend", "cluster-b", "payments", "admin",
-        );
+        let denied =
+            pm.authorize_with_decision("cluster-a", "frontend", "cluster-b", "payments", "admin");
         assert_eq!(denied.action, PolicyAction::Deny);
         assert!(denied.matched_rule.is_none());
     }

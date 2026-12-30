@@ -116,7 +116,10 @@ pub fn parse_major_minor(version: &str) -> Option<(u32, u32)> {
 /// Validates a detected CNI provider version against `SUPPORTED_CNI_VERSIONS`.
 pub fn validate_provider_version(provider: CniPlugin, version: &str) -> CompatibilityReport {
     let mut report = CompatibilityReport::compatible(provider);
-    let Some(range) = SUPPORTED_CNI_VERSIONS.iter().find(|r| r.provider == provider) else {
+    let Some(range) = SUPPORTED_CNI_VERSIONS
+        .iter()
+        .find(|r| r.provider == provider)
+    else {
         report.push_issue(
             CompatibilitySeverity::Error,
             "UNSUPPORTED_PROVIDER",
