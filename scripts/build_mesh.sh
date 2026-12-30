@@ -6,7 +6,7 @@ ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 IMAGE_TAG="${ORCHESTRA_MESH_TAG:-1.1}"
 BUILD_IMAGE=0
-INSTALL_FRR=false
+INSTALL_FRR=true
 
 for arg in "$@"; do
     case "$arg" in
@@ -21,11 +21,16 @@ for arg in "$@"; do
             INSTALL_FRR=true
             BUILD_IMAGE=1
             ;;
+        --without-frr)
+            INSTALL_FRR=false
+            BUILD_IMAGE=1
+            ;;
         -h|--help)
-            echo "Usage: $0 [--image] [--tag=<TAG>] [--with-frr]"
-            echo "  --image       Build orchestra-mesh:<TAG> container image (default tag: 1.1)"
-            echo "  --tag=<TAG>   Override container image tag and build image"
-            echo "  --with-frr    Include optional FRRouting (bgpd) package in mesh-runtime image"
+            echo "Usage: $0 [--image] [--tag=<TAG>] [--with-frr] [--without-frr]"
+            echo "  --image        Build orchestra-mesh:<TAG> container image (default tag: 1.1, FRR enabled)"
+            echo "  --tag=<TAG>    Override container image tag and build image"
+            echo "  --with-frr     Include FRRouting (bgpd) package in mesh-runtime image (default)"
+            echo "  --without-frr  Build mesh-runtime image without FRRouting package"
             exit 0
             ;;
         *)

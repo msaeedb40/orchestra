@@ -154,6 +154,7 @@ async fn main() {
                             .routing
                             .frr_supervisor
                             .mark_running(pid);
+                        metrics.record_frr_state(true);
                         eprintln!("[orchestra-mesh] FRR bgpd started (pid={pid})");
                     }
                     Err(e) => {
@@ -163,6 +164,7 @@ async fn main() {
                             .routing
                             .frr_supervisor
                             .mark_failed(&msg);
+                        metrics.record_frr_state(false);
                         eprintln!("[orchestra-mesh] {msg}");
                     }
                 }
@@ -354,11 +356,15 @@ async fn main() {
                                 &tunnel_interface,
                             );
                         }
-                        let _ = control_plane
+                        if control_plane
                             .dataplane
                             .routing
                             .frr_supervisor
-                            .write_config_atomic(&control_plane.dataplane.routing.frr);
+                            .write_config_atomic(&control_plane.dataplane.routing.frr)
+                            .is_ok()
+                        {
+                            metrics.record_frr_reload();
+                        }
                         let bgp_snap = control_plane
                             .dataplane
                             .routing

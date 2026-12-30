@@ -90,8 +90,8 @@ mesh:
       automaticRouteDiscovery: true
       bgp:
         enabled: true
-        # BGP engine: "native-bgpd" (default) or "frr" (isolated /run/orchestra/mesh/frr)
-        engine: "native-bgpd"
+        # BGP engine: isolated FRRouting bgpd (/run/orchestra/mesh/frr)
+        engine: "frr"
         localASN: 64512
         peerASN: 64513
         # Dedicated non-179 port to avoid colliding with Calico's default BGP port

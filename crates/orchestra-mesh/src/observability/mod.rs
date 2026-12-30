@@ -16,6 +16,8 @@ pub struct MeshMetricsSnapshot {
     pub last_reconcile_duration_ms: u64,
     pub policy_denies_total: u64,
     pub dns_queries_total: u64,
+    pub frr_up: u64,
+    pub frr_reloads_total: u64,
     pub bgp_status_json: String,
     pub wireguard_pubkey: String,
 }
@@ -49,6 +51,12 @@ impl MeshMetricsSnapshot {
                 "# HELP orchestra_mesh_dns_queries_total Total mesh.local DNS queries handled.\n",
                 "# TYPE orchestra_mesh_dns_queries_total counter\n",
                 "orchestra_mesh_dns_queries_total {}\n",
+                "# HELP orchestra_mesh_frr_up Whether isolated FRR bgpd is running (1=up, 0=down).\n",
+                "# TYPE orchestra_mesh_frr_up gauge\n",
+                "orchestra_mesh_frr_up {}\n",
+                "# HELP orchestra_mesh_frr_reloads_total Total atomic FRR bgpd.conf reloads.\n",
+                "# TYPE orchestra_mesh_frr_reloads_total counter\n",
+                "orchestra_mesh_frr_reloads_total {}\n",
             ),
             self.connected_clusters,
             self.active_tunnels,
@@ -58,6 +66,8 @@ impl MeshMetricsSnapshot {
             self.last_reconcile_duration_ms,
             self.policy_denies_total,
             self.dns_queries_total,
+            self.frr_up,
+            self.frr_reloads_total,
         )
     }
 }
@@ -105,6 +115,18 @@ impl MeshMetrics {
     pub fn record_dns_query(&self) {
         if let Ok(mut g) = self.inner.write() {
             g.dns_queries_total += 1;
+        }
+    }
+
+    pub fn record_frr_state(&self, running: bool) {
+        if let Ok(mut g) = self.inner.write() {
+            g.frr_up = u64::from(running);
+        }
+    }
+
+    pub fn record_frr_reload(&self) {
+        if let Ok(mut g) = self.inner.write() {
+            g.frr_reloads_total += 1;
         }
     }
 

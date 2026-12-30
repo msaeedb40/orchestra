@@ -41,7 +41,7 @@ mesh:
       automaticRouteDiscovery: true
       bgp:
         enabled: true
-        engine: "native-bgpd"
+        engine: "frr"
         localASN: 64512
         peerASN: 64513
         port: 1790

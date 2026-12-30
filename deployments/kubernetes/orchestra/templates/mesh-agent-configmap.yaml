@@ -18,7 +18,7 @@ data:
   ORCHESTRA_MESH_WIREGUARD_ENABLED: {{ ne .Values.mesh.spec.transport.enabled false | quote }}
   ORCHESTRA_MESH_WIREGUARD_PORT: {{ .Values.mesh.spec.transport.wireguardPort | quote }}
   ORCHESTRA_MESH_BGP_ENABLED: {{ ((.Values.mesh.spec.routing).bgp).enabled | default false | quote }}
-  ORCHESTRA_MESH_BGP_ENGINE: {{ ((.Values.mesh.spec.routing).bgp).engine | default "native-bgpd" | quote }}
+  ORCHESTRA_MESH_BGP_ENGINE: {{ ((.Values.mesh.spec.routing).bgp).engine | default "frr" | quote }}
   ORCHESTRA_MESH_BGP_LOCAL_ASN: {{ ((.Values.mesh.spec.routing).bgp).localASN | default 64512 | quote }}
   ORCHESTRA_MESH_BGP_PEER_ASN: {{ ((.Values.mesh.spec.routing).bgp).peerASN | default 64513 | quote }}
   ORCHESTRA_MESH_BGP_PORT: {{ ((.Values.mesh.spec.routing).bgp).port | default 1790 | quote }}

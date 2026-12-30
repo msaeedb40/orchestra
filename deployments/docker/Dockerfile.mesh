@@ -77,7 +77,7 @@ LABEL org.opencontainers.image.title="Orchestra Mesh Agent" \
       org.opencontainers.image.source="https://github.com/msaeedb40/orchestra" \
       org.opencontainers.image.licenses="Apache-2.0"
 
-ARG INSTALL_FRR=false
+ARG INSTALL_FRR=true
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update \
@@ -90,10 +90,11 @@ RUN apt-get update \
     && if [ "${INSTALL_FRR}" = "true" ]; then \
         apt-get install -y --no-install-recommends frr; \
     fi \
+    && mkdir -p /run/orchestra/mesh/frr/vty \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder-mesh /buildmesh/target/release/orchestra-mesh /usr/local/bin/orchestra-mesh
 
-EXPOSE 51820/udp
+EXPOSE 51820/udp 1790/tcp
 
 ENTRYPOINT ["/usr/local/bin/orchestra-mesh"]

@@ -6,7 +6,10 @@
 
 pub mod runtime;
 
-pub use runtime::{FrrProcessState, FrrSupervisor};
+pub use runtime::{
+    FrrConfigReloadEvent, FrrPeerSummary, FrrProcessState, FrrSummaryReport, FrrSupervisor,
+    parse_bgp_summary_json,
+};
 
 use crate::error::MeshError;
 use crate::provider_adapters::linux::backend::NetworkBackend;
@@ -18,7 +21,7 @@ use crate::routing::types::fsm::{BgpEvent, BgpState, transition};
 use crate::routing::types::messages::{BgpMessage, BgpUpdate};
 use crate::routing::types::rib::{BgpRib, BgpRouteEntry};
 use crate::routing::types::{BgpPeer, BgpStatusSnapshot};
-use ipnet::Ipv4Net;
+use ipnet::{Ipv4Net, Ipv6Net};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
@@ -42,6 +45,10 @@ pub struct FrrConfig {
     pub pid_file: String,
     /// Linux routing table ID owned by Orchestra Mesh.
     pub route_table_id: u32,
+    /// Optional WireGuard tunnel interface bound via `neighbor <ip> update-source <iface>`.
+    pub update_source_interface: Option<String>,
+    /// Enable optional FRR BFD fast-failover (`neighbor <ip> bfd`) when `bfdd` is active.
+    pub bfd_enabled: bool,
 }
 
 impl Default for FrrConfig {
@@ -54,6 +61,8 @@ impl Default for FrrConfig {
             vtysh_socket_dir: format!("{ORCHESTRA_FRR_DIR}/vty"),
             pid_file: format!("{ORCHESTRA_FRR_DIR}/bgpd.pid"),
             route_table_id: ORCHESTRA_ROUTE_TABLE,
+            update_source_interface: None,
+            bfd_enabled: false,
         }
     }
 }
@@ -84,6 +93,13 @@ impl FrrConfig {
                 "FRR listen_port must be non-zero".to_string(),
             ));
         }
+        if let Some(ref iface) = self.update_source_interface
+            && !is_orchestra_mesh_interface(iface)
+        {
+            return Err(MeshError::BgpError(format!(
+                "FRR update_source_interface '{iface}' must be an Orchestra interface (orch-*)"
+            )));
+        }
         Ok(())
     }
 }
@@ -99,6 +115,10 @@ pub struct FrrEngine {
     pub peers: HashMap<String, BgpPeer>,
     pub filter: RouteFilter,
     pub rib: BgpRib,
+    /// Optional local IPv6 Pod CIDRs advertised under `address-family ipv6 unicast`.
+    pub ipv6_local_prefixes: Vec<Ipv6Net>,
+    /// Optional per-peer allowed IPv6 prefixes for inbound IPv6 prefix-lists.
+    pub ipv6_peer_allowed: HashMap<String, Vec<Ipv6Net>>,
 }
 
 impl Default for FrrEngine {
@@ -108,6 +128,8 @@ impl Default for FrrEngine {
             peers: HashMap::new(),
             filter: RouteFilter::new(),
             rib: BgpRib::new(),
+            ipv6_local_prefixes: Vec::new(),
+            ipv6_peer_allowed: HashMap::new(),
         }
     }
 }
@@ -121,7 +143,52 @@ impl FrrEngine {
             peers: HashMap::new(),
             filter: RouteFilter::new(),
             rib: BgpRib::new(),
+            ipv6_local_prefixes: Vec::new(),
+            ipv6_peer_allowed: HashMap::new(),
         })
+    }
+
+    /// Registers a local IPv6 Pod CIDR to be rendered under `address-family ipv6 unicast`.
+    pub fn advertise_ipv6_local_prefix(&mut self, prefix: Ipv6Net) {
+        if !self.ipv6_local_prefixes.contains(&prefix) {
+            self.ipv6_local_prefixes.push(prefix);
+        }
+    }
+
+    /// Configures allowed inbound IPv6 prefixes for `peer_cluster`.
+    pub fn set_ipv6_peer_allowed(&mut self, peer_cluster: &str, prefixes: Vec<Ipv6Net>) {
+        self.ipv6_peer_allowed
+            .insert(peer_cluster.to_string(), prefixes);
+    }
+
+    /// Rejects any configured peer address that falls inside an advertised local Pod CIDR
+    /// (preventing BGP-over-WireGuard route recursion).
+    pub fn validate_no_neighbor_recursion(&self) -> Result<(), MeshError> {
+        for peer in self.list_peers() {
+            match peer.address {
+                IpAddr::V4(v4) => {
+                    for entry in self.rib.rib_out() {
+                        if entry.prefix.contains(&v4) {
+                            return Err(MeshError::BgpError(format!(
+                                "FRR neighbor '{}' ({v4}) is captured by advertised prefix {}",
+                                peer.cluster_name, entry.prefix
+                            )));
+                        }
+                    }
+                }
+                IpAddr::V6(v6) => {
+                    for prefix in &self.ipv6_local_prefixes {
+                        if prefix.contains(&v6) {
+                            return Err(MeshError::BgpError(format!(
+                                "FRR neighbor '{}' ({v6}) is captured by advertised IPv6 prefix {prefix}",
+                                peer.cluster_name
+                            )));
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Formats a concise single-line summary of FRR peers, sessions, advertisements, and routes.
@@ -169,8 +236,12 @@ impl FrrEngine {
     }
 
     /// Renders an isolated FRR `bgpd.conf` with strict default-deny prefix-lists
-    /// and route-maps for every configured peer.
+    /// and route-maps for every configured peer, supporting optional `update-source`,
+    /// dual-stack IPv6 address-family, and BFD fast failover.
     pub fn render_config(&self) -> String {
+        let has_ipv6 = !self.ipv6_local_prefixes.is_empty()
+            || self.ipv6_peer_allowed.values().any(|v| !v.is_empty());
+
         let mut out = String::new();
         let _ = writeln!(out, "! Managed by Orchestra Mesh (FrrEngine). Do not edit.");
         let _ = writeln!(
@@ -180,7 +251,11 @@ impl FrrEngine {
         );
         let _ = writeln!(out, "frr defaults traditional");
         let _ = writeln!(out, "hostname orchestra-mesh-bgpd");
-        let _ = writeln!(out, "no ipv6 forwarding");
+        if has_ipv6 {
+            let _ = writeln!(out, "ipv6 forwarding");
+        } else {
+            let _ = writeln!(out, "no ipv6 forwarding");
+        }
         let _ = writeln!(out, "!");
         let _ = writeln!(out, "router bgp {}", self.config.local_asn);
         let _ = writeln!(out, " bgp router-id {}", self.config.router_id);
@@ -196,6 +271,12 @@ impl FrrEngine {
                 " neighbor {} description orchestra-peer-{}",
                 peer.address, peer.cluster_name
             );
+            if let Some(ref src_iface) = self.config.update_source_interface {
+                let _ = writeln!(out, " neighbor {} update-source {src_iface}", peer.address);
+            }
+            if self.config.bfd_enabled {
+                let _ = writeln!(out, " neighbor {} bfd", peer.address);
+            }
         }
 
         let _ = writeln!(out, " !");
@@ -211,6 +292,23 @@ impl FrrEngine {
             let _ = writeln!(out, "  neighbor {} route-map {out_rm} out", peer.address);
         }
         let _ = writeln!(out, " exit-address-family");
+
+        if has_ipv6 {
+            let _ = writeln!(out, " !");
+            let _ = writeln!(out, " address-family ipv6 unicast");
+            for prefix in &self.ipv6_local_prefixes {
+                let _ = writeln!(out, "  network {prefix}");
+            }
+            for peer in &peers {
+                let tag = sanitize_frr_name(&peer.cluster_name);
+                let in_rm6 = format!("ORCH_IN6_{tag}");
+                let out_rm6 = format!("ORCH_OUT6_{tag}");
+                let _ = writeln!(out, "  neighbor {} activate", peer.address);
+                let _ = writeln!(out, "  neighbor {} route-map {in_rm6} in", peer.address);
+                let _ = writeln!(out, "  neighbor {} route-map {out_rm6} out", peer.address);
+            }
+            let _ = writeln!(out, " exit-address-family");
+        }
         let _ = writeln!(out, "!");
 
         for peer in &peers {
@@ -243,6 +341,34 @@ impl FrrEngine {
             let _ = writeln!(out, "route-map {rm_out} permit 10");
             let _ = writeln!(out, " match ip address prefix-list {pl_out}");
             let _ = writeln!(out, "route-map {rm_out} deny 9999");
+
+            if has_ipv6 {
+                let pl_in6 = format!("ORCH_PL_IN6_{tag}");
+                let rm_in6 = format!("ORCH_IN6_{tag}");
+                let pl_out6 = format!("ORCH_PL_OUT6_{tag}");
+                let rm_out6 = format!("ORCH_OUT6_{tag}");
+
+                if let Some(allowed6) = self.ipv6_peer_allowed.get(&peer.cluster_name) {
+                    for (idx, prefix) in allowed6.iter().enumerate() {
+                        let seq = (idx + 1) * 10;
+                        let _ =
+                            writeln!(out, "ipv6 prefix-list {pl_in6} seq {seq} permit {prefix}");
+                    }
+                }
+                let _ = writeln!(out, "ipv6 prefix-list {pl_in6} seq 9999 deny any");
+                let _ = writeln!(out, "route-map {rm_in6} permit 10");
+                let _ = writeln!(out, " match ipv6 address prefix-list {pl_in6}");
+                let _ = writeln!(out, "route-map {rm_in6} deny 9999");
+
+                for (idx, prefix) in self.ipv6_local_prefixes.iter().enumerate() {
+                    let seq = (idx + 1) * 10;
+                    let _ = writeln!(out, "ipv6 prefix-list {pl_out6} seq {seq} permit {prefix}");
+                }
+                let _ = writeln!(out, "ipv6 prefix-list {pl_out6} seq 9999 deny any");
+                let _ = writeln!(out, "route-map {rm_out6} permit 10");
+                let _ = writeln!(out, " match ipv6 address prefix-list {pl_out6}");
+                let _ = writeln!(out, "route-map {rm_out6} deny 9999");
+            }
             let _ = writeln!(out, "!");
         }
 
@@ -625,5 +751,68 @@ mod tests {
         let vty = frr.vtysh_args("show bgp summary");
         assert_eq!(vty[0], "--vty_socket");
         assert!(vty[1].starts_with(ORCHESTRA_FRR_DIR));
+    }
+
+    #[test]
+    fn test_frr_phase4_update_source_ipv6_bfd_and_anti_recursion() {
+        // Non-Orchestra update_source interface rejected.
+        let bad_src = FrrConfig {
+            update_source_interface: Some("eth0".to_string()),
+            ..Default::default()
+        };
+        assert!(FrrEngine::new(bad_src).is_err());
+
+        let mut frr = FrrEngine::new(FrrConfig {
+            local_asn: 64512,
+            router_id: IpAddr::V4(Ipv4Addr::new(172, 24, 0, 3)),
+            listen_port: 1790,
+            update_source_interface: Some("orch-net0".to_string()),
+            bfd_enabled: true,
+            ..Default::default()
+        })
+        .unwrap();
+
+        frr.advertise_local_prefix(
+            "10.24.0.0/16".parse().unwrap(),
+            IpAddr::V4(Ipv4Addr::new(172, 24, 0, 3)),
+            "orch-net0",
+        );
+        frr.advertise_ipv6_local_prefix("fd00:10:24::/48".parse().unwrap());
+        frr.add_peer(
+            "mycluster1",
+            64513,
+            IpAddr::V4(Ipv4Addr::new(172, 24, 0, 4)),
+            "orch-net0",
+            None,
+            vec!["10.36.0.0/16".parse().unwrap()],
+        );
+        frr.set_ipv6_peer_allowed("mycluster1", vec!["fd00:10:36::/48".parse().unwrap()]);
+
+        // Valid peer outside advertised CIDR passes anti-recursion check.
+        frr.validate_no_neighbor_recursion().unwrap();
+
+        let conf = frr.render_config();
+        assert!(conf.contains("ipv6 forwarding"));
+        assert!(!conf.contains("no ipv6 forwarding"));
+        assert!(conf.contains("neighbor 172.24.0.4 update-source orch-net0"));
+        assert!(conf.contains("neighbor 172.24.0.4 bfd"));
+        assert!(conf.contains("address-family ipv6 unicast"));
+        assert!(conf.contains("network fd00:10:24::/48"));
+        assert!(
+            conf.contains("ipv6 prefix-list ORCH_PL_IN6_MYCLUSTER1 seq 10 permit fd00:10:36::/48")
+        );
+        assert!(conf.contains("ipv6 prefix-list ORCH_PL_IN6_MYCLUSTER1 seq 9999 deny any"));
+        assert!(conf.contains("route-map ORCH_IN6_MYCLUSTER1 deny 9999"));
+
+        // Peer IP inside advertised local CIDR must fail anti-recursion check.
+        frr.add_peer(
+            "bad-peer",
+            64599,
+            IpAddr::V4(Ipv4Addr::new(10, 24, 5, 5)),
+            "orch-net0",
+            None,
+            vec!["10.99.0.0/16".parse().unwrap()],
+        );
+        assert!(frr.validate_no_neighbor_recursion().is_err());
     }
 }
