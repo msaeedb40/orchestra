@@ -7,16 +7,27 @@
       <span>Orchestra</span>
       <span class="pill">{{ version }}</span>
     </a>
-    <nav class="nav-links" aria-label="Primary navigation">
-      <a href="#overview">Overview</a>
-      <a href="#benefits">Benefits</a>
-      <a href="#capabilities">Capabilities</a>
-      <a href="#compare">Compare</a>
-      <a href="#personas">Personas</a>
-      <a href="#architecture">3D Dataplane</a>
-      <a href="#helm">Helm</a>
-      <a href="#cli">CLI</a>
-      <a [href]="repoUrl" target="_blank" rel="noopener noreferrer">GitHub</a>
+    <button
+      type="button"
+      class="menu-toggle"
+      aria-label="Toggle navigation menu"
+      [attr.aria-expanded]="menuOpen()"
+      (click)="menuOpen.set(!menuOpen())"
+    >
+      <span></span>
+      <span></span>
+      <span></span>
+    </button>
+    <nav class="nav-links" [class.open]="menuOpen()" aria-label="Primary navigation">
+      <a href="#overview" (click)="menuOpen.set(false)">Overview</a>
+      <a href="#benefits" (click)="menuOpen.set(false)">Benefits</a>
+      <a href="#capabilities" (click)="menuOpen.set(false)">Capabilities</a>
+      <a href="#compare" (click)="menuOpen.set(false)">Compare</a>
+      <a href="#personas" (click)="menuOpen.set(false)">Personas</a>
+      <a href="#architecture" (click)="menuOpen.set(false)">3D Dataplane</a>
+      <a href="#helm" (click)="menuOpen.set(false)">Helm</a>
+      <a href="#cli" (click)="menuOpen.set(false)">CLI</a>
+      <a [href]="repoUrl" target="_blank" rel="noopener noreferrer" (click)="menuOpen.set(false)">GitHub</a>
     </nav>
   </div>
 </header>
@@ -46,8 +57,12 @@
           <span class="stat-lbl">Sidecars injected</span>
         </div>
         <div class="stat">
-          <span class="stat-val">Table 200</span>
-          <span class="stat-lbl">Isolated route table</span>
+          <span class="stat-val">Port 1790</span>
+          <span class="stat-lbl">Calico-safe BGP</span>
+        </div>
+        <div class="stat">
+          <span class="stat-val">61 / 61</span>
+          <span class="stat-lbl">Mesh tests passing</span>
         </div>
         <div class="stat">
           <span class="stat-val">:9090</span>
@@ -307,6 +322,44 @@
             (ngModelChange)="wireguardPort.set(+$event)"
           />
         </label>
+        <div class="controls-row">
+          <label>
+            BGP Engine
+            <select [ngModel]="bgpEngine()" (ngModelChange)="bgpEngine.set($event)">
+              <option value="native-bgpd">native-bgpd (Rust)</option>
+              <option value="frr">frr (isolated)</option>
+            </select>
+          </label>
+          <label>
+            BGP Port
+            <input
+              type="number"
+              [ngModel]="bgpPort()"
+              (ngModelChange)="bgpPort.set(+$event)"
+            />
+          </label>
+        </div>
+        @if (bgpPortConflict()) {
+          <div class="inline-warning" role="alert">
+            Port <code>179</code> collides with Calico's default BGP daemon. Use a dedicated port such as <code>1790</code>.
+          </div>
+        }
+        <div class="controls-row">
+          <label>
+            Topology
+            <select [ngModel]="topology()" (ngModelChange)="topology.set($event)">
+              <option value="gateway">gateway</option>
+              <option value="distributed">distributed</option>
+            </select>
+          </label>
+          <label>
+            Disconnect Policy
+            <select [ngModel]="disconnectPolicy()" (ngModelChange)="disconnectPolicy.set($event)">
+              <option value="retain-last-known-good">retain-last-known-good</option>
+              <option value="withdraw-on-timeout">withdraw-on-timeout</option>
+            </select>
+          </label>
+        </div>
         <div class="toggles">
           <label class="toggle">
             <input
@@ -330,7 +383,7 @@
       <div class="code-panel">
         <div class="code-header">
           <span>helm command</span>
-          <button type="button" class="copy-btn" (click)="copyText(helmCommand(), 'helm')">
+          <button type="button" class="copy-btn" [class.copied]="copiedKey() === 'helm'" (click)="copyText(helmCommand(), 'helm')">
             {{ copiedKey() === 'helm' ? 'Copied!' : 'Copy' }}
           </button>
         </div>

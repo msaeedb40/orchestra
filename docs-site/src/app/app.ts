@@ -50,13 +50,22 @@ export class App {
   readonly cni = signal<'cilium' | 'calico'>('cilium');
   readonly tunnelInterface = signal('orch-net0');
   readonly wireguardPort = signal(51820);
+  readonly bgpEngine = signal<'native-bgpd' | 'frr'>('native-bgpd');
+  readonly bgpPort = signal(1790);
+  readonly topology = signal<'gateway' | 'distributed'>('gateway');
+  readonly disconnectPolicy = signal<'retain-last-known-good' | 'withdraw-on-timeout'>(
+    'retain-last-known-good',
+  );
   readonly communityMesh = signal(false);
   readonly persistence = signal(false);
 
+  readonly menuOpen = signal(false);
   readonly copiedKey = signal<string | null>(null);
   readonly activeTab = signal<'mesh' | 'cluster' | 'ebpf'>('mesh');
   readonly activePersona = signal<'developer' | 'platform' | 'netsec' | 'sre'>('developer');
   readonly guideMode = signal<'manifest' | 'helm'>('manifest');
+
+  readonly bgpPortConflict = computed(() => this.cni() === 'calico' && this.bgpPort() === 179);
 
   readonly currentPersona = computed(
     () => this.personas.find((p) => p.id === this.activePersona()) ?? this.personas[0],
@@ -73,7 +82,11 @@ export class App {
       `  --set mesh.agent.cni=${this.cni()} \\`,
       `  --set mesh.spec.transport.tunnelInterface=${this.tunnelInterface() || 'orch-net0'} \\`,
       `  --set mesh.spec.transport.wireguardPort=${this.wireguardPort() || 51820} \\`,
+      `  --set mesh.spec.routing.topology=${this.topology()} \\`,
       `  --set mesh.spec.routing.bgp.enabled=true \\`,
+      `  --set mesh.spec.routing.bgp.engine=${this.bgpEngine()} \\`,
+      `  --set mesh.spec.routing.bgp.port=${this.bgpPort() || 1790} \\`,
+      `  --set mesh.spec.disconnectPolicy=${this.disconnectPolicy()} \\`,
       `  --set mesh.vip.enabled=true \\`,
       `  --set containerd.socketPath=/run/containerd/containerd.sock \\`,
       `  --set docker.mode=none \\`,
@@ -324,11 +337,14 @@ spec:
     tunnelInterface: orch-net0
   routing:
     mode: FullMesh
+    topology: gateway
     bgp:
       enabled: true
-      localASN: 64510
-      peerASN: 64511
-      port: 179
+      engine: native-bgpd
+      localASN: 64512
+      peerASN: 64513
+      port: 1790
+  disconnectPolicy: retain-last-known-good
   security:
     trustDomain: mesh.local
     mutualTLS: true
@@ -483,12 +499,12 @@ helm uninstall orchestra -n orchestra-system`,
   };
 
   readonly releaseHighlights = [
-    'Live Mesh CRD (mesh.orchestra.io/v1alpha1) watcher & meshes/status patching',
-    'Pre-attach XDP/TC hook probe protecting Cilium & Calico dataplanes',
-    'Prometheus /metrics & /healthz server on :9090 with structured audit logging',
-    'Optional community_mesh provider-mesh federation (disabled by default)',
-    'NetworkBackend abstraction, WireGuard MTU/rp_filter preflight & zero-downtime key rotation',
-    'Reusable Helm chart with ServiceMonitor CRD auto-detection on orchestra-pg',
+    'Engine-agnostic BgpEngine trait supporting native Rust bgpd & isolated FRR (/run/orchestra/mesh/frr)',
+    'Default BGP port 1790 in Helm, values.yaml, and templates — prevents Calico port 179 collisions',
+    'Pinned CNI version matrix (Cilium 1.14–1.17, Calico 3.26–3.29) & dual-stack WireGuard MTU/recursion guards',
+    'Phase 15 orchestra-system cross-CNI reachability (MeshVIP 10.201.0.50/51, DNS failover, nftables)',
+    'Multi-region WireGuard LAN/Internet UDP TX/RX, BGP Established & 4-region geo-mesh test suite (61/61 passing)',
+    'NodeIdentity cascade revocation, CRL fingerprint tracking, audit logs, and optional --with-frr image build',
   ];
 
   async copyText(text: string, key: string): Promise<void> {
