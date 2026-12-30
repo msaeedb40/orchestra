@@ -31,8 +31,11 @@ kubectl exec -n "${NAMESPACE}" "${AGENT_POD}" -- nft list table inet orchestra_m
 echo "--- 5. BPF pin isolation ---"
 kubectl exec -n "${NAMESPACE}" "${AGENT_POD}" -- ls -la /sys/fs/bpf/orchestra/mesh/ 2>/dev/null || echo "(no pins present)"
 
-echo "--- 6. Live BGP status snapshot (/bgp) ---"
+echo "--- 6. Isolated FRR BGP summary & /bgp snapshot ---"
+kubectl exec -n "${NAMESPACE}" "${AGENT_POD}" -- \
+  vtysh --vty_socket /run/orchestra/mesh/frr/vty -c "show bgp summary" || echo "(FRR vtysh socket not active)"
 kubectl exec -n "${NAMESPACE}" "${AGENT_POD}" -- curl -sS http://127.0.0.1:9090/bgp || true
+kubectl exec -n "${NAMESPACE}" "${AGENT_POD}" -- sh -c 'curl -sS http://127.0.0.1:9090/metrics | grep orchestra_mesh_frr_' || true
 
 if [[ -n "${REMOTE_IP}" ]]; then
   echo "--- 7. Cross-cluster connectivity probe to ${REMOTE_IP} ---"
