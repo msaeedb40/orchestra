@@ -3,10 +3,10 @@ entries:
   orchestra:
   - apiVersion: v2
     appVersion: 1.2.5
-    created: "2026-12-30T13:37:03.726618896Z"
+    created: "2026-12-30T14:45:20.117086676Z"
     description: Orchestra — Kubernetes cluster orchestration and multi-cluster mesh
       platform powered by Rust, Docker containers, and eBPF networking.
-    digest: 22b64df7cc7d1834026c63d650a42ef436befaba9e988afd7188fc8f18d8260b
+    digest: d99a1cd3e7baf1de39425c0694df3b51cf4f4a2ccc6fa5c491e23ed940955aa2
     home: https://github.com/msaeedb40/orchestra
     keywords:
     - kubernetes
@@ -29,7 +29,7 @@ entries:
     version: 1.2.5
   - apiVersion: v2
     appVersion: 1.2.4
-    created: "2026-12-30T13:37:03.725497368Z"
+    created: "2026-12-30T14:45:20.116358888Z"
     description: Orchestra — Kubernetes cluster orchestration and multi-cluster mesh
       platform powered by Rust, Docker containers, and eBPF networking.
     digest: a95a78435d2cad7657205abf32fe8f678c536a0c4578bac9b59204f91143d2fc
@@ -55,7 +55,7 @@ entries:
     version: 1.2.4
   - apiVersion: v2
     appVersion: 1.2.3
-    created: "2026-12-30T13:37:03.724416446Z"
+    created: "2026-12-30T14:45:20.115620576Z"
     description: Orchestra — Kubernetes cluster orchestration and multi-cluster mesh
       platform powered by Rust, Docker containers, and eBPF networking.
     digest: 14bbb771e7d0c765e0003690d0d5249712b18216f62b55ba7aa28fec5e461fc6
@@ -81,7 +81,7 @@ entries:
     version: 1.2.3
   - apiVersion: v2
     appVersion: 1.2.2
-    created: "2026-12-30T13:37:03.723321577Z"
+    created: "2026-12-30T14:45:20.114889221Z"
     description: Orchestra — Kubernetes cluster orchestration and multi-cluster mesh
       platform powered by Rust, Docker containers, and eBPF networking.
     digest: 029b816576c0080412822f7e08709e324c1e2c99769a42b456838a646a4c170b
@@ -107,7 +107,7 @@ entries:
     version: 1.2.2
   - apiVersion: v2
     appVersion: 1.2.1
-    created: "2026-12-30T13:37:03.722242818Z"
+    created: "2026-12-30T14:45:20.114084834Z"
     description: Orchestra — Kubernetes cluster orchestration and multi-cluster mesh
       platform powered by Rust, Docker containers, and eBPF networking.
     digest: cb4bee54f6b045ccdb25fb1e08d2d7275ad7b67f8f3800915ca46a9292eaddf0
@@ -131,4 +131,4 @@ entries:
     urls:
     - https://msaeedb40.github.io/orchestra/orchestra-1.2.1.tgz
     version: 1.2.1
-generated: "2026-12-30T13:37:03.720814592Z"
+generated: "2026-12-30T14:45:20.112969942Z"
