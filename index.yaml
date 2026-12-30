@@ -3,10 +3,10 @@ entries:
   orchestra:
   - apiVersion: v2
     appVersion: 1.2.6
-    created: "2026-12-30T14:55:54.454396138Z"
+    created: "2026-12-30T14:56:00.706031963Z"
     description: Orchestra — Kubernetes cluster orchestration and multi-cluster mesh
       platform powered by Rust, Docker containers, and eBPF networking.
-    digest: 087159cbc3158a2e2f985c790e0b8dff2db9ea614206482fb368457b417249c1
+    digest: 10e65e099f560be25f79fe9a9cafcf2ec9c430c27639a6a388ccd53c40af3bb0
     home: https://github.com/msaeedb40/orchestra
     keywords:
     - kubernetes
@@ -29,7 +29,7 @@ entries:
     version: 1.2.6
   - apiVersion: v2
     appVersion: 1.2.5
-    created: "2026-12-30T14:55:54.453765541Z"
+    created: "2026-12-30T14:56:00.704987067Z"
     description: Orchestra — Kubernetes cluster orchestration and multi-cluster mesh
       platform powered by Rust, Docker containers, and eBPF networking.
     digest: d99a1cd3e7baf1de39425c0694df3b51cf4f4a2ccc6fa5c491e23ed940955aa2
@@ -55,7 +55,7 @@ entries:
     version: 1.2.5
   - apiVersion: v2
     appVersion: 1.2.4
-    created: "2026-12-30T14:55:54.453102134Z"
+    created: "2026-12-30T14:56:00.703848265Z"
     description: Orchestra — Kubernetes cluster orchestration and multi-cluster mesh
       platform powered by Rust, Docker containers, and eBPF networking.
     digest: a95a78435d2cad7657205abf32fe8f678c536a0c4578bac9b59204f91143d2fc
@@ -81,7 +81,7 @@ entries:
     version: 1.2.4
   - apiVersion: v2
     appVersion: 1.2.3
-    created: "2026-12-30T14:55:54.452199732Z"
+    created: "2026-12-30T14:56:00.702660393Z"
     description: Orchestra — Kubernetes cluster orchestration and multi-cluster mesh
       platform powered by Rust, Docker containers, and eBPF networking.
     digest: 14bbb771e7d0c765e0003690d0d5249712b18216f62b55ba7aa28fec5e461fc6
@@ -107,7 +107,7 @@ entries:
     version: 1.2.3
   - apiVersion: v2
     appVersion: 1.2.2
-    created: "2026-12-30T14:55:54.45087602Z"
+    created: "2026-12-30T14:56:00.70003388Z"
     description: Orchestra — Kubernetes cluster orchestration and multi-cluster mesh
       platform powered by Rust, Docker containers, and eBPF networking.
     digest: 029b816576c0080412822f7e08709e324c1e2c99769a42b456838a646a4c170b
@@ -133,7 +133,7 @@ entries:
     version: 1.2.2
   - apiVersion: v2
     appVersion: 1.2.1
-    created: "2026-12-30T14:55:54.450165202Z"
+    created: "2026-12-30T14:56:00.698949861Z"
     description: Orchestra — Kubernetes cluster orchestration and multi-cluster mesh
       platform powered by Rust, Docker containers, and eBPF networking.
     digest: cb4bee54f6b045ccdb25fb1e08d2d7275ad7b67f8f3800915ca46a9292eaddf0
@@ -157,4 +157,4 @@ entries:
     urls:
     - https://msaeedb40.github.io/orchestra/orchestra-1.2.1.tgz
     version: 1.2.1
-generated: "2026-12-30T14:55:54.449289507Z"
+generated: "2026-12-30T14:56:00.697662202Z"
