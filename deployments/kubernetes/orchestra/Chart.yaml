@@ -2,8 +2,8 @@ apiVersion: v2
 name: orchestra
 description: Orchestra — Kubernetes cluster orchestration and multi-cluster mesh platform powered by Rust, Docker containers, and eBPF networking.
 type: application
-version: "1.2.5"
-appVersion: "1.2.5"
+version: "1.2.6"
+appVersion: "1.2.6"
 keywords:
   - kubernetes
   - orchestration

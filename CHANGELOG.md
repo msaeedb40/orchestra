@@ -5,6 +5,50 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+
+## [1.2.6] - 2026-12-30 (patch update)
+
+**Full Changelog**: https://github.com/msaeedb40/orchestra/compare/v1.2.5...v1.2.6
+
+### issues
+- `meshskill.md` conflicted between native Rust `bgpd` and FRRouting (FRR) as the BGP engine, and between optional vs. primary Orchestra eBPF dataplane behavior.
+- `MeshControlPlane::join_cluster` assigned `local_asn.saturating_add(1)` to every peer, causing duplicate peer ASNs in multi-cluster topologies.
+- `orchestra-mesh` lacked explicit CNI version-range validation, Calico BGP port `179` collision checks, WireGuard MTU/underlay recursion guards, node-level identities/CRL audit logs, `mesh.local` DNS zone guarding, weighted load balancing, export+import policy gating, CRD `finalizers`, and `ReconcileBackoff`.
+- Helm `values.yaml`, `ci/test-values.yaml`, `mesh-agent-daemonset.yaml`, and `mesh-agent-configmap.yaml` defaulted BGP port to `179`, risking collision with Calico BGP.
+- `orchestra-system` cross-CNI reachability (`mycluster0` Cilium ↔ `mycluster1` Calico + `MeshVIP`) and WireGuard LAN/Internet + multi-region BGP mesh lacked dedicated integration tests.
+
+### Fixed
+- **BGP Engine Abstraction & Isolated FRR Adapter (`710c385`)**: Added engine-agnostic `BgpEngine` trait and `BgpEngineKind` (`NativeBgpd`, `Frr`) in `routing/engine.rs`; implemented isolated `FrrConfig`, `FrrEngine`, and atomic `FrrSupervisor` under `/run/orchestra/mesh/frr` (`routing/frr/`); fixed peer ASN allocation with `allocate_peer_asn()`.
+- **Core Mesh Phases 1–13 (`710c385`)**:
+  - `ClusterMeshStatus::{Leaving, Removed}`, heartbeat tracking/TTL expiry (`cluster_registry`), `MeshTopologyMode`, `DisconnectPolicy`, and monotonic `desired_state_version` (`control_plane`).
+  - `NodeIdentity` with cluster cascade revocation (`identity`) and CRL fingerprint tracking + `TrustAuditEvent` log (`trust`).
+  - Pinned CNI compatibility matrix (`Cilium 1.14–1.17`, `Calico 3.26–3.29`) and `validate_calico_bgp_port()` rejecting port `179` (`provider_adapters`).
+  - Dual-stack `compute_tunnel_mtu()` and `validate_no_endpoint_recursion()` wired into `configure_peer()` (`tunnel/wireguard.rs`).
+  - `ORCHESTRA_FWMARK`, `is_supported_cni_pair()`, `verify_bidirectional_path()` (`forwarding`), and `DataplaneAttachMode::BaselineFallback` (`data_plane`).
+  - `is_mesh_local_domain()` DNS hijack guard (`service_discovery/dns.rs`), `LoadBalancer::select_weighted_endpoint()`, `PolicyDecision` + `authorize_exported_and_imported()`, `MESH_FINALIZER` + `ReconcileBackoff`, `ReadinessSummary` + `policy_denies_total`/`dns_queries_total` metrics, and `community_mesh` VRF collision / orphan gateway guards.
+- **Packaging, CI & Helm Alignment (`710c385`, `fd6a868`)**: Added opt-in `ARG INSTALL_FRR=false` in `Dockerfile.mesh` and `--with-frr` in `scripts/build_mesh.sh`; added `orchestra-mesh:1.1-frr` to `build-images.yml` and explicit `cargo test -p orchestra-mesh` to `test.yml`; updated Helm `values.yaml`, `ci/test-values.yaml`, `mesh-agent-daemonset.yaml`, and `mesh-agent-configmap.yaml` to default BGP port `1790`, `engine: native-bgpd`, `topology: gateway`, and `disconnectPolicy: retain-last-known-good`.
+- **Integration Tests & Lint Fixes (`1374187`, `89dfc65`, `b0e064f`, `99ea175`, `eec4fc9`, `c35856d`)**: Added `tests/orchestra_system_reachability.rs` (Phase 15: `mycluster0` Cilium ↔ `mycluster1` Calico, `MeshVIP` `10.201.0.50`/`10.201.0.51`, nftables, FRR `/32` VIP, DNS failover) and `tests/wireguard_bgp_geo_mesh.rs` (WireGuard LAN/Internet UDP TX/RX, all BGP `Established`, 4-region geo mesh); fixed `cargo fmt` diffs and duplicate test/import definitions.
+- **Release & Pages**: Bumped Helm `Chart.yaml` (`version`/`appVersion`) to `1.2.6`, `.github/workflows/release.yml` default `release_tag` to `v1.2.6`, and `docs-site/src/app/app.ts` version to `v1.2.6`.
+
+### Security Audit
+- All GitHub Actions **Security Audit** workflows passed on `mybuilds`, `security-check-orchestra`, and `main`.
+
+### Testing
+- `orchestra-mesh`: **61 / 61 tests passed** (`55` unit + `2` `compatibility_matrix` + `1` `mesh_e2e` + `1` `orchestra_system_reachability` + `2` `wireguard_bgp_geo_mesh`).
+- `cargo fmt --check` & `cargo clippy --workspace --lib -- -D warnings`: passed (0 warnings/errors).
+- `helm lint deployments/kubernetes/orchestra` (default and `-f ci/test-values.yaml`): passed (`1 chart(s) linted, 0 chart(s) failed`).
+
+### Release
+- Helm Chart `orchestra` `1.2.6` (`deployments/kubernetes/orchestra/Chart.yaml`), `.github/workflows/release.yml` default tag `v1.2.6`, GitHub Pages (`orchestra-pg`), and git tag `v1.2.6`.
+
+
+
+
+
+
+
+
+
 ## [1.2.5] - 2026-12-29 (patch update)
 
 **Full Changelog**: https://github.com/msaeedb40/orchestra/compare/v1.2.4...v1.2.5

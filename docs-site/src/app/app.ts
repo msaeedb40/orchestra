@@ -40,7 +40,7 @@ interface PersonaGuide {
   styleUrl: './app.css',
 })
 export class App {
-  readonly version = 'v1.2.4';
+  readonly version = 'v1.2.6';
   readonly repoUrl = 'https://github.com/msaeedb40/orchestra';
   readonly helmRepoUrl = 'https://msaeedb40.github.io/orchestra/';
 
