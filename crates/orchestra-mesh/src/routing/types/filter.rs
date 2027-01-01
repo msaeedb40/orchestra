@@ -106,9 +106,10 @@ impl RouteFilter {
                 allowed.contains(&prefix.network()) && prefix.prefix_len() >= allowed.prefix_len()
             })
         {
-            return Err(MeshError::BgpError(format!(
-                "peer '{peer_cluster}' is not authorized to advertise {prefix}"
-            )));
+            return Err(MeshError::UnauthorizedPrefix {
+                peer: peer_cluster.to_string(),
+                prefix: prefix.to_string(),
+            });
         }
 
         for (other_peer, other_prefix) in existing_remote_routes {

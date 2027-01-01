@@ -154,6 +154,25 @@ pub fn validate_provider_version(provider: CniPlugin, version: &str) -> Compatib
     report
 }
 
+/// Validates that no two clusters have overlapping Pod CIDRs before enabling
+/// direct cross-cluster Pod routing.
+pub fn validate_cluster_pod_cidr_matrix(
+    clusters: &[(String, ipnet::Ipv4Net)],
+) -> Result<(), crate::error::MeshError> {
+    for (i, (name_a, cidr_a)) in clusters.iter().enumerate() {
+        for (name_b, cidr_b) in clusters.iter().skip(i + 1) {
+            if name_a != name_b && (cidr_a.contains(&cidr_b.network()) || cidr_b.contains(&cidr_a.network())) {
+                return Err(crate::error::MeshError::PodCidrOverlap {
+                    cluster_a: name_a.clone(),
+                    cluster_b: name_b.clone(),
+                    cidr: format!("{cidr_a} <-> {cidr_b}"),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -170,5 +189,23 @@ mod tests {
         assert!(!validate_provider_version(CniPlugin::Cilium, "1.12.0").compatible);
         assert!(!validate_provider_version(CniPlugin::Calico, "3.30.0").compatible);
         assert!(!validate_provider_version(CniPlugin::Cilium, "unknown").compatible);
+    }
+
+    #[test]
+    fn test_cluster_pod_cidr_matrix_rejects_overlap() {
+        let ok = vec![
+            ("cluster-a".to_string(), "10.244.0.0/16".parse().unwrap()),
+            ("cluster-b".to_string(), "10.245.0.0/16".parse().unwrap()),
+        ];
+        assert!(validate_cluster_pod_cidr_matrix(&ok).is_ok());
+
+        let overlap = vec![
+            ("cluster-a".to_string(), "10.244.0.0/16".parse().unwrap()),
+            ("cluster-b".to_string(), "10.244.128.0/17".parse().unwrap()),
+        ];
+        assert!(matches!(
+            validate_cluster_pod_cidr_matrix(&overlap),
+            Err(crate::error::MeshError::PodCidrOverlap { .. })
+        ));
     }
 }

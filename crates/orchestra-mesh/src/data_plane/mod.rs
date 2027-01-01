@@ -47,10 +47,10 @@ impl MeshDataPlane {
     pub fn attach_mesh_hook(&mut self, interface: &str) -> Result<PathBuf, MeshError> {
         let probe = hook_probe::probe_interface_hooks(interface)?;
         if !probe.safe_to_attach {
-            return Err(MeshError::DataplaneError(format!(
-                "refusing to attach mesh hook on '{interface}': {}",
-                probe.reason
-            )));
+            return Err(MeshError::EbpfHookConflict {
+                interface: interface.to_string(),
+                reason: probe.reason,
+            });
         }
         let name = format!("orchestra_mesh_tc_{interface}");
         let pin_path = pins::program_pin_path(&name)?;

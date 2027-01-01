@@ -51,6 +51,7 @@ pub struct MeshClusterEntry {
 pub struct ClusterRegistry {
     clusters: HashMap<String, MeshClusterEntry>,
     heartbeats: HashMap<String, DateTime<Utc>>,
+    locations: HashMap<String, String>,
 }
 
 impl ClusterRegistry {
@@ -92,9 +93,29 @@ impl ClusterRegistry {
     /// Removes a cluster from the mesh registry.
     pub fn deregister(&mut self, cluster_name: &str) -> Result<MeshClusterEntry, MeshError> {
         self.heartbeats.remove(cluster_name);
+        self.locations.remove(cluster_name);
         self.clusters
             .remove(cluster_name)
             .ok_or_else(|| MeshError::ClusterNotFound(cluster_name.to_string()))
+    }
+
+    /// Records location metadata (region/zone/cloud/datacenter) for a registered cluster.
+    pub fn set_location(
+        &mut self,
+        cluster_name: &str,
+        location: impl Into<String>,
+    ) -> Result<(), MeshError> {
+        if !self.clusters.contains_key(cluster_name) {
+            return Err(MeshError::ClusterNotFound(cluster_name.to_string()));
+        }
+        self.locations
+            .insert(cluster_name.to_string(), location.into());
+        Ok(())
+    }
+
+    /// Returns the recorded location metadata for `cluster_name`, if any.
+    pub fn location(&self, cluster_name: &str) -> Option<&str> {
+        self.locations.get(cluster_name).map(|s| s.as_str())
     }
 
     /// Records a liveness heartbeat for a registered cluster at `timestamp`.
@@ -232,5 +253,11 @@ mod tests {
             reg.get("cluster-a").unwrap().status,
             ClusterMeshStatus::Connected
         );
+
+        // Location metadata lifecycle (region/zone/cloud).
+        reg.set_location("cluster-a", "eu-central-1").unwrap();
+        assert_eq!(reg.location("cluster-a"), Some("eu-central-1"));
+        reg.deregister("cluster-a").unwrap();
+        assert_eq!(reg.location("cluster-a"), None);
     }
 }

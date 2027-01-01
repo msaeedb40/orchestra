@@ -314,6 +314,31 @@ pub fn compute_tunnel_mtu(underlay_mtu: u16, is_ipv6_underlay: bool) -> Result<u
     Ok(tunnel_mtu)
 }
 
+/// Computes a safe WireGuard tunnel MTU accounting for both WireGuard overhead
+/// and optional inner CNI encapsulation overhead (`vxlan`, `geneve`, `ipip`, `native`).
+pub fn compute_tunnel_mtu_with_encap(
+    underlay_mtu: u16,
+    is_ipv6_underlay: bool,
+    cni_encap_mode: Option<&str>,
+) -> Result<u16, MeshError> {
+    let encap_overhead: u16 = match cni_encap_mode
+        .map(|s| s.trim().to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("vxlan") => 50,
+        Some("geneve") => 58,
+        Some("ipip") => 20,
+        Some("native") | None => 0,
+        Some(other) => {
+            return Err(MeshError::TunnelError(format!(
+                "unsupported CNI encapsulation mode '{other}' for MTU calculation"
+            )));
+        }
+    };
+    let effective_underlay = underlay_mtu.saturating_sub(encap_overhead);
+    compute_tunnel_mtu(effective_underlay, is_ipv6_underlay)
+}
+
 /// Rejects `AllowedIPs` entries that capture the peer's own underlay endpoint IP
 /// (which would cause tunnel routing recursion).
 pub fn validate_no_endpoint_recursion(
@@ -344,6 +369,24 @@ mod tests {
         assert_eq!(compute_tunnel_mtu(1500, true).unwrap(), 1420);
         assert!(compute_tunnel_mtu(600, false).is_err());
         assert!(compute_tunnel_mtu(1300, true).is_err());
+
+        assert_eq!(
+            compute_tunnel_mtu_with_encap(1500, false, Some("vxlan")).unwrap(),
+            1390
+        );
+        assert_eq!(
+            compute_tunnel_mtu_with_encap(1500, false, Some("geneve")).unwrap(),
+            1382
+        );
+        assert_eq!(
+            compute_tunnel_mtu_with_encap(1500, false, Some("ipip")).unwrap(),
+            1420
+        );
+        assert_eq!(
+            compute_tunnel_mtu_with_encap(1500, false, Some("native")).unwrap(),
+            1440
+        );
+        assert!(compute_tunnel_mtu_with_encap(1500, false, Some("unknown")).is_err());
     }
 
     #[test]

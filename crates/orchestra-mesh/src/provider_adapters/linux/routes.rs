@@ -18,6 +18,27 @@ pub const ORCHESTRA_ROUTE_TABLE: u32 = 200;
 /// Cilium's fwmark rule (priority 9) or the default kernel tables.
 pub const ORCHESTRA_RULE_PRIORITY: u32 = 200;
 
+/// Returns true if `ip rule show` output contains a rule at `priority` that routes
+/// to any table other than `ORCHESTRA_ROUTE_TABLE` (200), indicating a conflict.
+pub fn detect_rule_priority_conflict(ip_rule_output: &str, priority: u32) -> bool {
+    let prio_prefix = format!("{priority}:");
+    let expected_table = ORCHESTRA_ROUTE_TABLE.to_string();
+    ip_rule_output.lines().any(|line| {
+        let mut tokens = line.split_whitespace();
+        if tokens.next() != Some(prio_prefix.as_str()) {
+            return false;
+        }
+        while let Some(tok) = tokens.next() {
+            if tok == "lookup"
+                && let Some(table) = tokens.next()
+            {
+                return table != expected_table;
+            }
+        }
+        false
+    })
+}
+
 /// Returns true if `ip rule show` output already contains a rule routing `destination`
 /// into `ORCHESTRA_ROUTE_TABLE` at `ORCHESTRA_RULE_PRIORITY`.
 pub fn rule_matches_orchestra_table(ip_rule_output: &str, destination: Ipv4Net) -> bool {
@@ -217,5 +238,10 @@ mod tests {
         let other: Ipv4Net = "10.38.0.0/16".parse().unwrap();
         assert!(rule_matches_orchestra_table(sample, remote));
         assert!(!rule_matches_orchestra_table(sample, other));
+        assert!(!detect_rule_priority_conflict(sample, ORCHESTRA_RULE_PRIORITY));
+        assert!(detect_rule_priority_conflict(
+            "200:\tfrom all lookup 2004\n",
+            ORCHESTRA_RULE_PRIORITY
+        ));
     }
 }

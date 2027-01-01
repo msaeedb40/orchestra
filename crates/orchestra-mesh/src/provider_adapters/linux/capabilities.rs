@@ -161,9 +161,55 @@ pub fn preflight_tunnel_mtu(underlay_mtu: u16, tunnel_mtu: u16) -> MtuPreflight 
     }
 }
 
+/// Validates that core host capabilities required for Orchestra Mesh networking
+/// (Netlink and kernel WireGuard) are available, returning typed errors otherwise.
+pub fn require_wireguard_and_netlink(
+    caps: &HostKernelCapabilities,
+) -> Result<(), crate::error::MeshError> {
+    if !caps.netlink_available {
+        return Err(crate::error::MeshError::MissingKernelCapability {
+            capability: "NETLINK_ROUTE".to_string(),
+            reason: "unable to open AF_NETLINK socket (check CAP_NET_ADMIN)".to_string(),
+        });
+    }
+    if !caps.wireguard_supported {
+        return Err(crate::error::MeshError::MissingKernelCapability {
+            capability: "wireguard".to_string(),
+            reason: "kernel WireGuard support not detected in /sys/module/wireguard or /proc/net"
+                .to_string(),
+        });
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_require_wireguard_and_netlink_reports_typed_error() {
+        let mut caps = HostKernelCapabilities {
+            kernel_release: "6.8.0".to_string(),
+            bpf_fs_mounted: true,
+            orchestra_bpf_root: ORCHESTRA_MESH_BPF_ROOT.to_string(),
+            wireguard_supported: false,
+            netlink_available: true,
+        };
+        assert!(matches!(
+            require_wireguard_and_netlink(&caps),
+            Err(crate::error::MeshError::MissingKernelCapability { capability, .. })
+                if capability == "wireguard"
+        ));
+        caps.wireguard_supported = true;
+        assert!(require_wireguard_and_netlink(&caps).is_ok());
+
+        caps.netlink_available = false;
+        assert!(matches!(
+            require_wireguard_and_netlink(&caps),
+            Err(crate::error::MeshError::MissingKernelCapability { capability, .. })
+                if capability == "NETLINK_ROUTE"
+        ));
+    }
 
     #[test]
     fn test_rp_filter_mode_and_mtu_preflight() {

@@ -43,4 +43,30 @@ pub enum MeshError {
 
     #[error("Invalid mesh configuration: {0}")]
     InvalidConfig(String),
+
+    #[error("Pod CIDR overlap between '{cluster_a}' and '{cluster_b}': {cidr}")]
+    PodCidrOverlap {
+        cluster_a: String,
+        cluster_b: String,
+        cidr: String,
+    },
+
+    #[error("eBPF hook conflict on interface '{interface}': {reason}")]
+    EbpfHookConflict { interface: String, reason: String },
+
+    #[error("Unauthorized prefix '{prefix}' advertised by peer '{peer}'")]
+    UnauthorizedPrefix { peer: String, prefix: String },
+
+    #[error("Provider resource conflict on '{resource}': {reason}")]
+    ProviderResourceConflict { resource: String, reason: String },
+
+    #[error("Unsupported CNI version for '{provider}': {version} ({reason})")]
+    UnsupportedCniVersion {
+        provider: String,
+        version: String,
+        reason: String,
+    },
+
+    #[error("Missing kernel capability '{capability}': {reason}")]
+    MissingKernelCapability { capability: String, reason: String },
 }

@@ -188,6 +188,26 @@ impl ServiceDiscovery {
             .find(|ep| ep.healthy && health.is_cluster_available(&ep.cluster_name))
     }
 
+    /// Automatically expires endpoints belonging to unavailable clusters and prunes
+    /// any services left with zero endpoints. Returns the number of endpoints removed.
+    pub fn expire_unhealthy_endpoints(&mut self, health: &crate::health::HealthManager) -> usize {
+        let mut removed = 0usize;
+        self.services.retain(|_, svc| {
+            let before = svc.endpoints.len();
+            svc.endpoints
+                .retain(|ep| ep.healthy && health.is_cluster_available(&ep.cluster_name));
+            removed += before.saturating_sub(svc.endpoints.len());
+            let active_clusters: HashSet<String> = svc
+                .endpoints
+                .iter()
+                .map(|ep| ep.cluster_name.clone())
+                .collect();
+            svc.exported_by.retain(|c| active_clusters.contains(c));
+            !svc.endpoints.is_empty()
+        });
+        removed
+    }
+
     /// Lists all registered global services sorted by FQDN.
     pub fn list(&self) -> Vec<&GlobalService> {
         let mut items: Vec<&GlobalService> = self.services.values().collect();

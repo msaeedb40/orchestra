@@ -96,6 +96,25 @@ impl TunnelManager {
         updated
     }
 
+    /// Updates the underlay endpoint IP/port for a remote cluster's tunnel
+    /// (supports dynamic public/NAT IP changes across regions or clouds).
+    pub fn update_peer_endpoint(
+        &mut self,
+        remote_cluster: &str,
+        new_endpoint_ip: IpAddr,
+        new_port: u16,
+    ) -> usize {
+        let mut updated = 0;
+        for tunnel in self.tunnels.values_mut() {
+            if tunnel.remote_cluster == remote_cluster {
+                tunnel.remote_endpoint_ip = new_endpoint_ip;
+                tunnel.remote_port = new_port;
+                updated += 1;
+            }
+        }
+        updated
+    }
+
     /// Removes all tunnels associated with a departing cluster.
     pub fn remove_cluster_tunnels(&mut self, cluster_name: &str) {
         self.tunnels
@@ -112,5 +131,27 @@ impl TunnelManager {
         let mut items: Vec<&MeshTunnel> = self.tunnels.values().collect();
         items.sort_by(|a, b| a.id.cmp(&b.id));
         items
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::Ipv4Addr;
+
+    #[test]
+    fn test_update_peer_endpoint_for_dynamic_public_ip() {
+        let mut mgr = TunnelManager::new();
+        mgr.establish_tunnel(
+            "cluster-a",
+            "cluster-b",
+            IpAddr::V4(Ipv4Addr::new(203, 0, 113, 10)),
+            51820,
+        );
+        let new_ip = IpAddr::V4(Ipv4Addr::new(198, 51, 100, 42));
+        assert_eq!(mgr.update_peer_endpoint("cluster-b", new_ip, 51821), 1);
+        let tunnel = &mgr.list()[0];
+        assert_eq!(tunnel.remote_endpoint_ip, new_ip);
+        assert_eq!(tunnel.remote_port, 51821);
     }
 }

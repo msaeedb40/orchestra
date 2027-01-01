@@ -74,7 +74,26 @@ pub struct MeshSpec {
     #[serde(default)]
     pub service_discovery: MeshServiceDiscoverySpec,
     #[serde(default)]
+    pub policies: Vec<MeshPolicyRuleSpec>,
+    #[serde(default)]
     pub observability: MeshObservabilitySpec,
+}
+
+/// Optional cross-cluster access policy rule declared in `Mesh.spec.policies[]`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MeshPolicyRuleSpec {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_cluster: Option<String>,
+    pub source_namespace: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_cluster: Option<String>,
+    pub target_namespace: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_service: Option<String>,
+    /// `"Allow"` or `"Deny"` (case-insensitive).
+    pub action: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -328,6 +347,32 @@ impl MeshResource {
             ));
         }
 
+        if let Some(ref bgp) = self.spec.routing.bgp
+            && let Some(ref engine) = bgp.engine
+            && !engine.trim().eq_ignore_ascii_case("frr")
+        {
+            return Err(MeshError::InvalidConfig(format!(
+                "unsupported routing.bgp.engine '{engine}': only 'frr' is supported"
+            )));
+        }
+
+        for policy in &self.spec.policies {
+            if policy.name.trim().is_empty() {
+                return Err(MeshError::InvalidConfig(
+                    "policy name must not be empty".to_string(),
+                ));
+            }
+            if !matches!(
+                policy.action.trim().to_ascii_lowercase().as_str(),
+                "allow" | "deny"
+            ) {
+                return Err(MeshError::InvalidConfig(format!(
+                    "invalid policy action '{}' for policy '{}': expected 'Allow' or 'Deny'",
+                    policy.action, policy.name
+                )));
+            }
+        }
+
         let mut seen_names = HashSet::new();
         let mut seen_pod_cidrs: Vec<(String, Ipv4Net)> = Vec::new();
 
@@ -381,10 +426,11 @@ impl MeshResource {
 
                 for (other_name, other_cidr) in &seen_pod_cidrs {
                     if other_name != &cluster.name && cidr_overlaps(&cidr, other_cidr) {
-                        return Err(MeshError::InvalidConfig(format!(
-                            "podCIDR '{cidr}' on cluster '{}' overlaps with '{other_cidr}' on cluster '{other_name}'",
-                            cluster.name
-                        )));
+                        return Err(MeshError::PodCidrOverlap {
+                            cluster_a: other_name.clone(),
+                            cluster_b: cluster.name.clone(),
+                            cidr: format!("{cidr} <-> {other_cidr}"),
+                        });
                     }
                 }
                 seen_pod_cidrs.push((cluster.name.clone(), cidr));
@@ -762,6 +808,31 @@ mod tests {
 
         let mut overlap: MeshResource = serde_json::from_str(sample_mesh_json()).unwrap();
         overlap.spec.clusters[1].networking.pod_cidr = vec!["10.10.128.0/17".to_string()];
-        assert!(overlap.validate().is_err());
+        assert!(matches!(
+            overlap.validate(),
+            Err(MeshError::PodCidrOverlap { .. })
+        ));
+
+        let mut bad_engine: MeshResource = serde_json::from_str(sample_mesh_json()).unwrap();
+        bad_engine.spec.routing.bgp = Some(MeshRoutingBgpSpec {
+            enabled: true,
+            engine: Some("bgpd".to_string()),
+            local_asn: 64512,
+            peer_asn: 64513,
+            port: 1790,
+        });
+        assert!(bad_engine.validate().is_err());
+
+        let mut bad_policy: MeshResource = serde_json::from_str(sample_mesh_json()).unwrap();
+        bad_policy.spec.policies.push(MeshPolicyRuleSpec {
+            name: "bad-action".to_string(),
+            source_cluster: None,
+            source_namespace: "default".to_string(),
+            target_cluster: None,
+            target_namespace: "payments".to_string(),
+            target_service: None,
+            action: "Maybe".to_string(),
+        });
+        assert!(bad_policy.validate().is_err());
     }
 }

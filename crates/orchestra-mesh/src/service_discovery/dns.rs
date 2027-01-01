@@ -5,10 +5,11 @@
 
 use super::ServiceDiscovery;
 use crate::health::HealthManager;
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::IpAddr;
 
 const DNS_HEADER_LEN: usize = 12;
 const QTYPE_A: u16 = 1;
+const QTYPE_AAAA: u16 = 28;
 const QCLASS_IN: u16 = 1;
 const RCODE_NOERROR: u8 = 0;
 const RCODE_NXDOMAIN: u8 = 3;
@@ -85,24 +86,29 @@ pub fn build_dns_response(
     if !is_mesh_local_domain(&query.qname) {
         return None;
     }
-    let answer_ipv4: Option<Ipv4Addr> = if query.qtype == QTYPE_A && query.qclass == QCLASS_IN {
-        discovery
-            .resolve_fqdn(&query.qname, local_cluster, health)
-            .and_then(|ep| match ep.ip {
-                IpAddr::V4(v4) => Some(v4),
-                IpAddr::V6(_) => None,
-            })
+    let answer_ip: Option<IpAddr> = if query.qclass == QCLASS_IN {
+        match query.qtype {
+            QTYPE_A => discovery
+                .resolve_fqdn(&query.qname, local_cluster, health)
+                .filter(|ep| matches!(ep.ip, IpAddr::V4(_)))
+                .map(|ep| ep.ip),
+            QTYPE_AAAA => discovery
+                .resolve_fqdn(&query.qname, local_cluster, health)
+                .filter(|ep| matches!(ep.ip, IpAddr::V6(_)))
+                .map(|ep| ep.ip),
+            _ => None,
+        }
     } else {
         None
     };
 
-    let (rcode, ancount): (u8, u16) = if answer_ipv4.is_some() {
+    let (rcode, ancount): (u8, u16) = if answer_ip.is_some() {
         (RCODE_NOERROR, 1)
     } else {
         (RCODE_NXDOMAIN, 0)
     };
 
-    let mut resp = Vec::with_capacity(query.question_end + 16);
+    let mut resp = Vec::with_capacity(query.question_end + 28);
     resp.extend_from_slice(&query.tx_id.to_be_bytes());
     // Flags: QR=1, AA=1, RD copied from query, RCODE
     let rd = packet[2] & 0x01;
@@ -114,14 +120,25 @@ pub fn build_dns_response(
     resp.extend_from_slice(&0u16.to_be_bytes()); // ARCOUNT
     resp.extend_from_slice(&packet[DNS_HEADER_LEN..query.question_end]);
 
-    if let Some(ip) = answer_ipv4 {
+    if let Some(ip) = answer_ip {
         // Name pointer to question at offset 12 (0xC00C)
         resp.extend_from_slice(&[0xC0, 0x0C]);
-        resp.extend_from_slice(&QTYPE_A.to_be_bytes());
-        resp.extend_from_slice(&QCLASS_IN.to_be_bytes());
-        resp.extend_from_slice(&ttl_secs.to_be_bytes());
-        resp.extend_from_slice(&4u16.to_be_bytes()); // RDLENGTH
-        resp.extend_from_slice(&ip.octets());
+        match ip {
+            IpAddr::V4(v4) => {
+                resp.extend_from_slice(&QTYPE_A.to_be_bytes());
+                resp.extend_from_slice(&QCLASS_IN.to_be_bytes());
+                resp.extend_from_slice(&ttl_secs.to_be_bytes());
+                resp.extend_from_slice(&4u16.to_be_bytes());
+                resp.extend_from_slice(&v4.octets());
+            }
+            IpAddr::V6(v6) => {
+                resp.extend_from_slice(&QTYPE_AAAA.to_be_bytes());
+                resp.extend_from_slice(&QCLASS_IN.to_be_bytes());
+                resp.extend_from_slice(&ttl_secs.to_be_bytes());
+                resp.extend_from_slice(&16u16.to_be_bytes());
+                resp.extend_from_slice(&v6.octets());
+            }
+        }
     }
 
     Some(resp)
@@ -142,6 +159,7 @@ mod tests {
     }
     use crate::health::HealthState;
     use crate::service_discovery::MeshEndpoint;
+    use std::net::Ipv4Addr;
 
     fn encode_a_query(tx_id: u16, fqdn: &str) -> Vec<u8> {
         let mut pkt = Vec::new();
@@ -208,5 +226,42 @@ mod tests {
         let miss = build_dns_response(&miss_pkt, &discovery, "cluster-a", &health, 30).unwrap();
         assert_eq!(miss[3] & 0x0F, RCODE_NXDOMAIN);
         assert_eq!(u16::from_be_bytes([miss[6], miss[7]]), 0);
+    }
+
+    #[test]
+    fn test_mesh_local_dns_aaaa_ipv6_resolution() {
+        let mut discovery = ServiceDiscovery::new();
+        let mut health = HealthManager::new();
+        health.record_cluster_health("cluster-v6", HealthState::Healthy, 4);
+        let ipv6: std::net::Ipv6Addr = "fd00:10:24::10".parse().unwrap();
+        discovery.export_service(
+            "cluster-v6",
+            "payments",
+            "ledger",
+            vec![MeshEndpoint {
+                cluster_name: "cluster-v6".to_string(),
+                ip: IpAddr::V6(ipv6),
+                port: 8443,
+                protocol: "TCP".to_string(),
+                healthy: true,
+                weight: 100,
+            }],
+        );
+
+        let mut pkt = Vec::new();
+        pkt.extend_from_slice(&0xABCDu16.to_be_bytes());
+        pkt.extend_from_slice(&[0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
+        for label in "ledger.payments.mesh.local".split('.') {
+            pkt.push(label.len() as u8);
+            pkt.extend_from_slice(label.as_bytes());
+        }
+        pkt.push(0);
+        pkt.extend_from_slice(&QTYPE_AAAA.to_be_bytes());
+        pkt.extend_from_slice(&QCLASS_IN.to_be_bytes());
+
+        let resp = build_dns_response(&pkt, &discovery, "cluster-v6", &health, 30).unwrap();
+        assert_eq!(resp[3] & 0x0F, RCODE_NOERROR);
+        assert_eq!(u16::from_be_bytes([resp[6], resp[7]]), 1);
+        assert_eq!(&resp[resp.len() - 16..], &ipv6.octets());
     }
 }

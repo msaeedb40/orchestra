@@ -26,6 +26,7 @@ pub const RTM_NEWRULE: u16 = 32;
 pub const RTM_DELRULE: u16 = 33;
 
 pub const AF_INET: u8 = 2;
+pub const AF_INET6: u8 = 10;
 pub const RT_TABLE_UNSPEC: u8 = 0;
 pub const RTPROT_STATIC: u8 = 4;
 pub const RT_SCOPE_UNIVERSE: u8 = 0;
@@ -99,6 +100,49 @@ pub fn build_route_msg(
     buf.push(rtm_scope); // rtm_scope
     buf.push(RTN_UNICAST); // rtm_type
     buf.extend_from_slice(&0u32.to_ne_bytes()); // rtm_flags
+
+    push_attr(&mut buf, RTA_TABLE, &ORCHESTRA_ROUTE_TABLE.to_ne_bytes());
+    push_attr(&mut buf, RTA_DST, &destination.addr().octets());
+    push_attr(&mut buf, RTA_OIF, &oif_index.to_ne_bytes());
+    if let Some(gw) = gateway {
+        push_attr(&mut buf, RTA_GATEWAY, &gw.octets());
+    }
+
+    finalize_nlmsg(&mut buf, msg_type, flags, seq);
+    buf
+}
+
+/// Builds an IPv6 `RTM_NEWROUTE` or `RTM_DELROUTE` message scoped to `ORCHESTRA_ROUTE_TABLE` (200).
+pub fn build_ipv6_route_msg(
+    msg_type: u16,
+    flags: u16,
+    seq: u32,
+    destination: ipnet::Ipv6Net,
+    oif_index: u32,
+    gateway: Option<std::net::Ipv6Addr>,
+) -> Vec<u8> {
+    let mut buf = Vec::with_capacity(96);
+    buf.resize(NLMSG_HDRLEN, 0);
+
+    let rtm_table = if ORCHESTRA_ROUTE_TABLE < 256 {
+        ORCHESTRA_ROUTE_TABLE as u8
+    } else {
+        RT_TABLE_UNSPEC
+    };
+    let rtm_scope = if gateway.is_some() {
+        RT_SCOPE_UNIVERSE
+    } else {
+        RT_SCOPE_LINK
+    };
+    buf.push(AF_INET6);
+    buf.push(destination.prefix_len());
+    buf.push(0);
+    buf.push(0);
+    buf.push(rtm_table);
+    buf.push(RTPROT_STATIC);
+    buf.push(rtm_scope);
+    buf.push(RTN_UNICAST);
+    buf.extend_from_slice(&0u32.to_ne_bytes());
 
     push_attr(&mut buf, RTA_TABLE, &ORCHESTRA_ROUTE_TABLE.to_ne_bytes());
     push_attr(&mut buf, RTA_DST, &destination.addr().octets());

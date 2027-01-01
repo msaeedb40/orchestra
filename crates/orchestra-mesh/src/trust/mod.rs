@@ -36,11 +36,32 @@ pub struct TrustAuditEvent {
     pub fingerprint: String,
 }
 
-/// Manages mutual authentication trust bundles, revocations, and audit events across mesh clusters.
+/// Role assigned to an authenticated mesh peer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PeerRole {
+    Gateway,
+    Router,
+    Worker,
+}
+
+/// Cryptographic binding tying a WireGuard public key and FRR BGP neighbor IP
+/// to an authenticated `(cluster_name, node_name, role)` identity.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PeerAuthBinding {
+    pub cluster_name: String,
+    pub node_name: String,
+    pub role: PeerRole,
+    pub wireguard_public_key: String,
+    pub bgp_neighbor_ip: std::net::IpAddr,
+}
+
+/// Manages mutual authentication trust bundles, revocations, peer bindings, and audit events across mesh clusters.
 #[derive(Debug, Clone, Default)]
 pub struct TrustManager {
     bundles: HashMap<String, TrustBundle>,
     revoked_fingerprints: HashSet<String>,
+    peer_bindings: HashMap<String, PeerAuthBinding>,
     audit_log: Vec<TrustAuditEvent>,
 }
 
@@ -131,6 +152,8 @@ impl TrustManager {
     /// Revokes trust for a cluster and records its key fingerprint in the CRL.
     pub fn revoke_bundle(&mut self, cluster_name: &str) {
         if let Some(bundle) = self.bundles.remove(cluster_name) {
+            self.peer_bindings
+                .retain(|_, b| b.cluster_name != cluster_name);
             self.revoked_fingerprints.insert(bundle.fingerprint.clone());
             self.audit_log.push(TrustAuditEvent {
                 timestamp: Utc::now(),
@@ -139,6 +162,35 @@ impl TrustManager {
                 fingerprint: bundle.fingerprint,
             });
         }
+    }
+
+    /// Registers a verified binding tying a WireGuard key and BGP neighbor IP to a cluster node identity.
+    pub fn bind_peer(&mut self, binding: PeerAuthBinding) -> Result<(), MeshError> {
+        self.verify_peer(&binding.cluster_name, &binding.wireguard_public_key)?;
+        self.peer_bindings
+            .insert(binding.wireguard_public_key.clone(), binding);
+        Ok(())
+    }
+
+    /// Verifies that a WireGuard key and BGP neighbor IP match a trusted, bound peer identity.
+    pub fn verify_peer_binding(
+        &self,
+        cluster_name: &str,
+        wireguard_public_key: &str,
+        bgp_neighbor_ip: std::net::IpAddr,
+    ) -> Result<&PeerAuthBinding, MeshError> {
+        self.verify_peer(cluster_name, wireguard_public_key)?;
+        let binding = self.peer_bindings.get(wireguard_public_key).ok_or_else(|| {
+            MeshError::TrustError(format!(
+                "No peer auth binding registered for cluster '{cluster_name}'"
+            ))
+        })?;
+        if binding.cluster_name != cluster_name || binding.bgp_neighbor_ip != bgp_neighbor_ip {
+            return Err(MeshError::TrustError(format!(
+                "Peer binding mismatch for cluster '{cluster_name}' and neighbor {bgp_neighbor_ip}"
+            )));
+        }
+        Ok(binding)
     }
 
     /// Returns true if the given key fingerprint has been explicitly revoked.
@@ -224,5 +276,28 @@ mod tests {
             TrustAuditAction::RotationFinalized
         );
         assert_eq!(tm.audit_log()[3].action, TrustAuditAction::BundleRevoked);
+    }
+
+    #[test]
+    fn test_peer_auth_binding_and_revocation_cascade() {
+        let mut tm = TrustManager::new();
+        tm.register_bundle("cluster-b", "wg-key-b");
+        let ip: std::net::IpAddr = "172.19.0.2".parse().unwrap();
+        let wrong_ip: std::net::IpAddr = "172.19.0.99".parse().unwrap();
+
+        let binding = PeerAuthBinding {
+            cluster_name: "cluster-b".to_string(),
+            node_name: "gw-1".to_string(),
+            role: PeerRole::Gateway,
+            wireguard_public_key: "wg-key-b".to_string(),
+            bgp_neighbor_ip: ip,
+        };
+        tm.bind_peer(binding).unwrap();
+
+        assert!(tm.verify_peer_binding("cluster-b", "wg-key-b", ip).is_ok());
+        assert!(tm.verify_peer_binding("cluster-b", "wg-key-b", wrong_ip).is_err());
+
+        tm.revoke_bundle("cluster-b");
+        assert!(tm.verify_peer_binding("cluster-b", "wg-key-b", ip).is_err());
     }
 }
