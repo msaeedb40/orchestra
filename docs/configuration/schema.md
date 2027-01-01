@@ -188,4 +188,6 @@ orchestra cluster create ha-cluster --profile ha
 
 ## Multi-Cluster Mesh Deployment (Multi-CNI)
 
-All Orchestra Mesh deployment, CRD schema, least-privilege agent runtime, and optional `community_mesh` documentation has moved to [Cross-Cluster Mesh](../user-guide/cross-cluster-mesh.md).
+All Orchestra Mesh deployment, CRD schema (including `spec.policies[]` and FRR-only `spec.routing.bgp.engine`), least-privilege agent runtime, and optional `community_mesh` documentation has moved to [Cross-Cluster Mesh](../user-guide/cross-cluster-mesh.md).
+
+Per-tag release notes are available in [docs/releases/](../releases/README.md).

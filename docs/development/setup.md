@@ -89,7 +89,7 @@ crates/
 ├── orchestra-runtime      # Container runtime integration
 ├── orchestra-kubernetes   # Kubernetes control-plane integration
 ├── orchestra-network      # Network policy and CNI logic
-├── orchestra-mesh         # Multi-cluster WireGuard + eBPF mesh
+├── orchestra-mesh         # Multi-cluster WireGuard + FRR BGP + eBPF mesh
 ├── orchestra-ebpf         # Userspace eBPF loader (loads kernel programs)
 ├── orchestra-storage      # Persistent state (SQLite via rusqlite)
 ├── orchestra-config       # Configuration parsing (TOML/YAML)
