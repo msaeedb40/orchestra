@@ -332,6 +332,37 @@ helm upgrade --install orchestra ./deployments/kubernetes/orchestra \
 
 ## Troubleshooting & Verification
 
+### Forwarding `mesh.local` in CoreDNS (instead of `/etc/resolv.conf`)
+
+Linux `/etc/resolv.conf` cannot forward a single domain only — forwarding `. /etc/resolv.conf` sends all queries upstream and can cause DNS loops inside Kubernetes Pods. Add a dedicated CoreDNS stub-domain block for `mesh.local` in `kube-system/coredns` while keeping explicit external upstreams in the root `.:53` block:
+
+```corefile
+.:53 {
+    errors
+    health
+    kubernetes cluster.local in-addr.arpa ip6.arpa {
+        pods insecure
+        fallthrough in-addr.arpa ip6.arpa
+    }
+    forward . 8.8.8.8 1.1.1.1
+    cache 30
+}
+
+mesh.local:53 {
+    errors
+    cache 30
+    forward . <ORCHESTRA_MESH_DNS_IP>:<PORT>
+}
+```
+
+Then restart CoreDNS:
+
+```bash
+kubectl rollout restart deployment/coredns -n kube-system
+```
+
+### Live Mesh Checks
+
 ```bash
 # Inspect live Mesh and MeshVIP state
 kubectl get mesh,meshvip,svc -n orchestra-system
