@@ -27,7 +27,7 @@
 - **In-Kernel eBPF Service Dataplane**: XDP and TC `clsact` hooks with 5-tuple connection-tracking and DNAT (compatible with Calico).
 - **Multi-Version Kubernetes Engine**: OCI node images with `containerd v2.4.3`, `runc`, `systemd`, and `kubeadm` across **v1.35 – v1.37**.
 - **CNI Flexibility**: Supports **Cilium** (default, `kubeProxyReplacement=true`) and **Calico** (`none`, `cni`, or `orchestra` eBPF proxy mode), with strict eBPF program ownership isolation.
-- **Orchestra Mesh (Multi-Cluster)**: Independent, CNI-agnostic WireGuard + eBPF multi-cluster networking connecting Cilium and Calico clusters with global service discovery (`<service>.<namespace>.mesh.local`).
+- **Orchestra Mesh (Multi-Cluster)**: Independent, sidecarless, CNI-agnostic WireGuard + isolated FRRouting (`frr`) BGP + eBPF multi-cluster networking connecting Cilium and Calico clusters across same-DC, cross-DC, cross-region, and cross-cloud topologies, with dual-stack global service discovery (`<service>.<namespace>.mesh.local`, `A`/`AAAA`).
 - **Dynamic Subnet Allocation**: Automatically selects the first available `/16` block in `172.16–172.31` — no manual subnet configuration needed.
 - **Hardened Container Security**: Seccomp-BPF profiles, cgroups v2 validation, namespace auditing, and gRPC RBAC.
 - **Observability Built-In**: Prometheus metrics, OpenTelemetry tracing, real-time event streaming, and JSON diagnostics.
@@ -52,7 +52,7 @@
         ▼                              ▼                              ▼
 ┌───────────────────┐        ┌───────────────────┐        ┌───────────────────┐
 │ orchestra-runtime │        │ orchestra-k8s     │        │  orchestra-ebpf   │
-│ (Docker Engine)   │        │ (kubeadm + CNI)   │        │ (XDP/TC Dataplane)│
+│ (containerd/Dock.)│        │ (kubeadm + CNI)   │        │ (XDP/TC Dataplane)│
 └───────────────────┘        └───────────────────┘        └───────────────────┘
         │                              │                              │
         └──────────────────────────────┼──────────────────────────────┘
@@ -202,7 +202,7 @@ Install the selected CNI onto a running cluster via Helm:
 
 ## Orchestra Mesh (Multi-Cluster Networking)
 
-Connect heterogeneous Cilium and Calico clusters independently over WireGuard tunnels (with automatic peer public key discovery on `:9090/wireguard/pubkey`), native BGP, isolated Linux table/rule `200`, `MeshVIP` pools, and eBPF hooks.
+Connect heterogeneous Cilium and Calico clusters independently over WireGuard tunnels (with dynamic endpoint updates, CNI-encap-aware MTU math, and automatic peer public key discovery on `:9090/wireguard/pubkey`), isolated FRRouting (`frr`) BGP on port `1790` (`BgpEngineKind::Frr`, `INSTALL_FRR=true` by default in `Dockerfile.mesh`), isolated Linux table/rule `200` (with IPv6 `rtnetlink` and rule-priority conflict checks), dual-stack `mesh.local` (`A`/`AAAA`) DNS with automatic unhealthy endpoint expiration, `PeerAuthBinding`, `MeshVIP` pools, `spec.policies[]`, and isolated eBPF hooks with safe fallback.
 
 See the full guide in [Cross-Cluster Mesh](docs/user-guide/cross-cluster-mesh.md).
 
@@ -292,6 +292,8 @@ cargo bench -p orchestra-benchmarks -- --test
 | [CNI Integration](docs/user-guide/cni-integration.md) | Cilium (`kubeProxyReplacement=true`) & Calico |
 | [Configuration Schema](docs/configuration/schema.md) | Full YAML/TOML field reference |
 | [Helm Deployment](docs/user-guide/helm-deployment.md) | Deploy into an existing K8s cluster |
+| [Cross-Cluster Mesh](docs/user-guide/cross-cluster-mesh.md) | FRR BGP, WireGuard, `MeshVIP`, dual-stack DNS, policies |
+| [Release Notes](docs/releases/README.md) | Per-tag release notes (`v0.1.0`–`v1.2.6`) |
 | [Developer Setup](docs/development/setup.md) | Build from source, testing, IDE setup |
 | [Architecture Overview](docs/architecture/overview.md) | Crate hierarchy and subsystem design |
 | [eBPF Dataplane](docs/architecture/ebpf-dataplane.md) | XDP/TC hooks, BPF maps, conntrack |

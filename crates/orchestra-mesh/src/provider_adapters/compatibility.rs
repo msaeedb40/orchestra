@@ -161,7 +161,9 @@ pub fn validate_cluster_pod_cidr_matrix(
 ) -> Result<(), crate::error::MeshError> {
     for (i, (name_a, cidr_a)) in clusters.iter().enumerate() {
         for (name_b, cidr_b) in clusters.iter().skip(i + 1) {
-            if name_a != name_b && (cidr_a.contains(&cidr_b.network()) || cidr_b.contains(&cidr_a.network())) {
+            if name_a != name_b
+                && (cidr_a.contains(&cidr_b.network()) || cidr_b.contains(&cidr_a.network()))
+            {
                 return Err(crate::error::MeshError::PodCidrOverlap {
                     cluster_a: name_a.clone(),
                     cluster_b: name_b.clone(),

@@ -238,7 +238,10 @@ mod tests {
         let other: Ipv4Net = "10.38.0.0/16".parse().unwrap();
         assert!(rule_matches_orchestra_table(sample, remote));
         assert!(!rule_matches_orchestra_table(sample, other));
-        assert!(!detect_rule_priority_conflict(sample, ORCHESTRA_RULE_PRIORITY));
+        assert!(!detect_rule_priority_conflict(
+            sample,
+            ORCHESTRA_RULE_PRIORITY
+        ));
         assert!(detect_rule_priority_conflict(
             "200:\tfrom all lookup 2004\n",
             ORCHESTRA_RULE_PRIORITY

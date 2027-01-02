@@ -180,11 +180,14 @@ impl TrustManager {
         bgp_neighbor_ip: std::net::IpAddr,
     ) -> Result<&PeerAuthBinding, MeshError> {
         self.verify_peer(cluster_name, wireguard_public_key)?;
-        let binding = self.peer_bindings.get(wireguard_public_key).ok_or_else(|| {
-            MeshError::TrustError(format!(
-                "No peer auth binding registered for cluster '{cluster_name}'"
-            ))
-        })?;
+        let binding = self
+            .peer_bindings
+            .get(wireguard_public_key)
+            .ok_or_else(|| {
+                MeshError::TrustError(format!(
+                    "No peer auth binding registered for cluster '{cluster_name}'"
+                ))
+            })?;
         if binding.cluster_name != cluster_name || binding.bgp_neighbor_ip != bgp_neighbor_ip {
             return Err(MeshError::TrustError(format!(
                 "Peer binding mismatch for cluster '{cluster_name}' and neighbor {bgp_neighbor_ip}"
@@ -295,7 +298,10 @@ mod tests {
         tm.bind_peer(binding).unwrap();
 
         assert!(tm.verify_peer_binding("cluster-b", "wg-key-b", ip).is_ok());
-        assert!(tm.verify_peer_binding("cluster-b", "wg-key-b", wrong_ip).is_err());
+        assert!(
+            tm.verify_peer_binding("cluster-b", "wg-key-b", wrong_ip)
+                .is_err()
+        );
 
         tm.revoke_bundle("cluster-b");
         assert!(tm.verify_peer_binding("cluster-b", "wg-key-b", ip).is_err());
